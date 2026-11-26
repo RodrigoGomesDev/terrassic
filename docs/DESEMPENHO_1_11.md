@@ -583,3 +583,15 @@ no Modrinth para 1.20.1 (só CurseForge).
 A primeira tentativa do "Depois 1" no mundo Terrassic ficou parada em "Preparing spawn area: 89%" por 8 minutos, sem nenhuma
 thread `Worker-Main` viva e a thread do servidor em `prepareLevels`; nenhuma pilha com código do mod. Repetida, passou.
 O código mudado não roda nessa fase (é tick de entidade e do `EcoSpawner`); fica anotado.
+
+### Validação
+
+- `./gradlew build` (Fabric e Forge, com as regressões de pesquisa) e `check_project.py`: passaram. Os jars não trazem
+  nada do Spark nem do Epic Terrain.
+- Regressão de comportamento nas fases que tocam o que mudou (`eco,zones,herdmove,stable,nests,maia,behave,
+  quetzalcoatlus`): população estável, Maiassauro (colônia, ninho coberto, filhote, ladrão), ninhos dos quatro
+  predadores, zonas e eco passaram. "Manada junta" falhou uma vez (a manada migrou no meio dos 90 s: espalhamento 10,2,
+  em fila) e passou na repetição (7,4; alinhamento 0,94). O resto do relatório marca "sem medida" das fases fora
+  desta seleção.
+- `Playtest` (mundo real): **81 de 82**. A falha é o pulo do LOD no cliente a 40 blocos (3,49 contra até 0,89 em
+  volta), desenho no cliente, que esta mudança não toca.
