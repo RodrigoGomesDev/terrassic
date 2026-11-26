@@ -595,3 +595,15 @@ O código mudado não roda nessa fase (é tick de entidade e do `EcoSpawner`); f
   desta seleção.
 - `Playtest` (mundo real): **81 de 82**. A falha é o pulo do LOD no cliente a 40 blocos (3,49 contra até 0,89 em
   volta), desenho no cliente, que esta mudança não toca.
+
+### Com o Epic Terrain (26/11/2026, autorizado pelo Rodrigo, só no cliente de dev: `-Pspark -PepicTerrain`)
+
+Mundo normal com o Epic Terrain 0.3.0 e o Spark, voo de 150 s, mesmo jar (`TERRASSIC_GENPERF_OLD=1` para o antes):
+
+| | TPS | Terrassic na pilha | Architectury na pilha | thread do servidor |
+|---|---:|---:|---:|---:|
+| antes | 17,9 | 7,1% | 2,3% | 11,9 ms/tick |
+| depois | 20,0 | 3,6% | 1,3% | 10,1 ms/tick |
+
+Com o gerador lento, a espera derrubava o TPS; sem ela, o servidor fica em 20. O UltraTerraForged não tem 1.20.1 no Modrinth
+(só no CurseForge) e não foi medido.
