@@ -204,7 +204,7 @@ public class MigrateGoal extends Goal {
             float a = angle + (this.mob.getRandom().nextFloat() - 0.5F) * 2.1F;
             double dist = 64.0D + this.mob.getRandom().nextInt(49);
             BlockPos pos = BlockPos.containing(this.mob.getX() + Mth.cos(a) * dist, 0.0D, this.mob.getZ() + Mth.sin(a) * dist);
-            if (!this.mob.level().hasChunkAt(pos)) {
+            if (!com.terrassic.world.Chunks.readyAt(this.mob.level(), pos)) {
                 continue;
             }
             BlockPos top = this.mob.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, pos);

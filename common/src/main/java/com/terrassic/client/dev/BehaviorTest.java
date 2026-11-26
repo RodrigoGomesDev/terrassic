@@ -92,7 +92,7 @@ public final class BehaviorTest {
                                 net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
                         new net.minecraft.world.level.levelgen.WorldOptions(1L, false, false),
                         access -> access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
-                                .getHolderOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions());
+                                .getHolderOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions(), mc.screen);
             }
             return mc.level == null || mc.player == null ? -1 : 100;
         });

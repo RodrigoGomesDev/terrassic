@@ -61,7 +61,7 @@ public final class PteroColonies {
             double r = 32.0D + random.nextDouble() * 80.0D;
             int x = Mth.floor(player.getX() + Math.cos(a) * r);
             int z = Mth.floor(player.getZ() + Math.sin(a) * r);
-            if (!level.hasChunk(x >> 4, z >> 4)) {
+            if (!Chunks.readyAt(level, x, z)) {
                 continue;
             }
             BlockPos site = siteAt(level, x, z);
@@ -108,7 +108,7 @@ public final class PteroColonies {
 
     /** Open sea at (x, z): water at sea level, at least {@code depth} deep, in a sea, beach or inner sea biome. */
     static boolean openSea(Level level, int x, int z, int depth) {
-        if (!level.hasChunk(x >> 4, z >> 4)) {
+        if (!Chunks.readyAt(level, x, z)) {
             return false;
         }
         int sea = level.getSeaLevel();

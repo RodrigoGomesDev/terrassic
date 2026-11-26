@@ -75,7 +75,7 @@ public class FleeHurtGoal extends Goal {
             double r = 24.0D + this.mob.getRandom().nextDouble() * 8.0D;
             int x = (int) Math.floor(this.mob.getX() + Math.cos(a) * r);
             int z = (int) Math.floor(this.mob.getZ() + Math.sin(a) * r);
-            if (!this.mob.level().hasChunkAt(new BlockPos(x, y0, z))) {
+            if (!com.terrassic.world.Chunks.readyAt(this.mob.level(), x, z)) {
                 continue;
             }
             BlockPos top = this.groundNear(x, y0, z);

@@ -225,7 +225,7 @@ public final class RiftStorm {
             double dist = 20.0D + r.nextDouble() * 14.0D;
             int x = (int) Math.floor(player.getX() + Math.cos(angle) * dist);
             int z = (int) Math.floor(player.getZ() + Math.sin(angle) * dist);
-            if (!level.hasChunkAt(new BlockPos(x, 0, z))) {
+            if (!Chunks.readyAt(level, x, z)) {
                 continue;
             }
             BlockPos pos = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);

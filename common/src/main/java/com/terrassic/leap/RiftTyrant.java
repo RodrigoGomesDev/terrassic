@@ -237,7 +237,7 @@ public class RiftTyrant extends Tyrannosaurus {
             this.roarNow();
         }
         // a Tyrant whose ritual is over (or another one's) goes back into the Rift
-        if (this.altar != null && this.tickCount % 40 == 0 && level.isLoaded(this.altar)
+        if (this.altar != null && this.tickCount % 40 == 0 && com.terrassic.world.Chunks.readyAt(level, this.altar)
                 && !(level.getBlockEntity(this.altar) instanceof LeapAltarBlockEntity be && be.fighting(this.getUUID()))) {
             level.sendParticles(SPARK, this.getX(), this.getY() + this.getBbHeight() / 2, this.getZ(), 200,
                     this.getBbWidth() / 2, this.getBbHeight() / 2, this.getBbWidth() / 2, 0.05D);

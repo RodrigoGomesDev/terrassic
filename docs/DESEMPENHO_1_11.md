@@ -556,3 +556,125 @@ ProtoChunk durante a geração do mundo novo e a thread do servidor ficou espera
 repetiu em mais quatro mundos novos (duas rodadas de jogo, o `PerfTest` B e o NeoForge); fica anotado.
 
 Fotos: `Claude outputs/bateria-1.11/img/1.21.1/` (`fabric_bateria_*`, `neoforge_bateria_*`, `fabric_jade_*`).
+
+## Geração de mundo (1.12)
+
+Relato (26/11): gerando um mundo novo com UltraTerraForged, o Spark deu ~40% da carga do servidor ao Architectury e
+~40% ao Terrassic; com o Epic Terrain, o mesmo; com o Lithosphere, normal.
+
+### Como medir
+
+`client/dev/GenPerfTest` (`TERRASSIC_GENPERF=1`) cria um mundo novo (`TERRASSIC_GENPERF_PRESET=normal` ou `terrassic`,
+semente 20261126, distância de visão e de simulação 12), espera 30 s e leva o jogador criativo em linha reta para +X,
+40 blocos acima do chão, por 150 s. O passo (1,6 bloco por tick, um élitro) só é dado quando o chunk 48 blocos à frente
+já está pronto: o gerador sempre tem a frente para trabalhar, mas o tick do próprio jogador nunca espera chunk. Sem
+isso (primeiras rodadas), o jogador passa o gerador e 71% do relógio da thread do servidor vira espera **vanilla**
+(`Entity.baseTick` → `getFluidState` do jogador num chunk que ainda não existe), o que esconde todo o resto.
+
+```sh
+TERRASSIC_GENPERF=1 TERRASSIC_GENPERF_PRESET=normal TERRASSIC_GENPERF_LABEL=depois_n1 caffeinate -dimsu ./gradlew :fabric:runClient
+python3 -B tools/validation/genperf_report.py fabric/run/perf/terrassic_genperf_depois_n1.wall.txt fabric/run/perf/terrassic_genperf_depois_n1.jfr
+```
+
+Três medidas na mesma janela: JFR (amostras de CPU de todas as threads, 10 ms), o tempo de CPU por grupo de threads
+(servidor, `Worker-Main`, render, IO) e **amostras de relógio de parede da thread do servidor** a cada 10 ms
+(`.wall.txt`, a pilha e o estado da thread, como o amostrador do Spark: tempo esperando conta para quem esperou; o JFR
+só amostra a thread rodando e não vê espera). O relatório (`.txt`) também conta quantas vezes cada evento do
+Architectury disparou (um ouvinte a mais em cada) e os pacotes do mod por canal. `genperf_report.py` divide as amostras
+entre Architectury, Terrassic e vanilla ("na pilha", a atribuição do Spark) e diz quem esperou chunk e quem o
+Architectury chamava. `TERRASSIC_GENPERF_OLD=1` volta o código antigo (para medir antes e depois com o mesmo jar);
+`TERRASSIC_GENPERF_SPARK=1` com `-Pspark` roda o Spark na mesma janela. `-Pspark` e `-PepicTerrain` só entram no
+cliente de dev (`fabric/build.gradle`), nunca no jar.
+
+### O que era
+
+O Architectury aparece "quente" porque os eventos dele (`TickEvent.SERVER_LEVEL_POST`) chamam o nosso
+`EcoSpawner.tick`, e o Spark soma o tempo inteiro abaixo de um quadro do Architectury para ele. O despacho em si
+(o `EventFactory` faz `unreflect` + `invokeWithArguments` a cada chamada, por ouvinte) custa pouco: com 45
+`SERVER_LEVEL_POST`, 15 `SERVER_POST`, 15 `PLAYER_POST` e ~17 `EntityEvent.ADD` por segundo, fica em 0,3-1% da thread
+do servidor. Rede: na janela inteira só passa um pacote do mod (`island_map`, 32 kB, uma vez ao entrar no mundo
+Terrassic); nada por chunk, por tick ou por avistamento. Spawn na geração (`finalizeSpawn` nos `Worker-Main`): 0,0% no
+mundo normal. No mundo Terrassic, o próprio gerador do continente (`ContinentBiomeSource`, `ContinentDensity`) é 2-3%
+dos workers, e o mapa da ilha (`IslandMap.survey`, uma vez por mundo, numa thread de fundo) leva ~140 s de uma thread
+na criação do mundo.
+
+O que pesava era **espera**: a thread do servidor parada esperando o gerador terminar um chunk que o nosso código
+pediu. `Level.hasChunk` (e `hasChunkAt`, `isLoaded`) no servidor só diz que o chunk *deve* estar carregado: um chunk na
+borda da distância de visão que ainda está sendo gerado diz que sim, e o `getHeight`/`getBlockState` seguinte trava o
+tick até ele ficar pronto. Explorando, essa borda está sempre cheia de chunks incompletos; quanto mais lento o gerador
+(UltraTerraForged, Epic Terrain), mais tempo cada espera dura. Quem esperava (relógio de parede da thread do servidor,
+gerador vanilla):
+
+| Quem esperou chunk | normal | Terrassic |
+|---|---:|---:|
+| `PteroColonies.siteAt`/`openSea` (procura de colônia na costa, 24 × 176 colunas a 32-136 blocos, só com `hasChunk` na frente) | 4,4-5,6% | 2,0-2,7% |
+| `EcoSpawner.spawnLand` (destino da manada "de passagem", altura pedida a 80-92 blocos **sem conferir nada**) | 0,6-1,3% | 0,2% |
+
+Tudo dentro do `TickEvent` do Architectury: por isso o Spark dá quase o mesmo número aos dois. Com o gerador vanilla a
+espera é de 2-6% do relógio; com um gerador 5 a 10 vezes mais lento por chunk, a mesma conta chega perto do que o
+jogador viu.
+
+### O que mudou
+
+- `world/Chunks.ready`: no servidor, só `getChunkSource().getChunkNow(...) != null` (o chunk já está completo, nunca
+  espera). Substitui o `hasChunk`/`hasChunkAt`/`isLoaded` em `PteroColonies`, `SoarGoal`, `MigrateGoal`,
+  `FleeHurtGoal`, `WaterholeGoal`, o lugar do ovo (`DinosaurEntity`), `RiftStorm`, `Meteor` e `RiftTyrant`. Um chunk
+  ainda sendo gerado agora é pulado, como já era um chunk fora da distância de visão.
+- `EcoSpawner.spawnLand`: o destino da manada de passagem só pede a altura quando o chunk está pronto; senão usa a
+  altura do lugar onde ela nasce (o `MigrateGoal` lê o chão a cada passo; a altura do destino só entra na conta de
+  "cheguei", a 6 blocos).
+
+### Antes e depois
+
+Mesmo jar, `TERRASSIC_GENPERF_OLD=1` = antes; rodadas alternadas, máquina com outros programas leves abertos (carga
+2-9). "Na pilha" = parte do relógio da thread do servidor com um quadro daquela fonte (a atribuição do Spark).
+
+| Rodada | Mundo | TPS | blocos/s | CPU servidor (ms/tick) | Architectury na pilha | Terrassic na pilha | espera de chunk pedida pelo mod |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Antes 1 | normal | 19,5 | 13,4 | 13,5 | 7,1% | 7,9% | 6,2% |
+| Antes 2 | normal | 19,4 | 14,1 | 13,8 | 6,6% | 7,8% | 5,7% |
+| Depois 1 | normal | 16,8 | 11,4 | 10,3 | 1,7% | 4,2% | 0,0% |
+| Depois 2 | normal | 20,0 | 14,7 | 13,6 | 0,8% | 2,9% | 0,0% |
+| Antes 1 | Terrassic | 20,0 | 11,5 | 13,6 | 3,3% | 8,6% | 2,2% |
+| Antes 2 | Terrassic | 20,0 | 14,1 | 13,7 | 3,8% | 7,7% | 2,9% |
+| Depois 1 | Terrassic | 20,0 | 18,5 | 17,7 | 0,7% | 3,0% | 0,0% |
+| Depois 2 | Terrassic | 20,0 | 13,5 | 14,5 | 0,7% | 4,3% | 0,0% |
+
+O Architectury na pilha cai de 3-7% para 0,7-1,7% (o que sobra é o despacho dele mesmo e os ouvintes da medida); o
+Terrassic cai à metade (o que sobra é o tick dos bichos). "Depois 1" no mundo normal teve outro programa disputando a
+máquina (workers com 1.046 ms/s de CPU contra 1.550-1.810 nas outras rodadas): o TPS e a distância dela não comparam.
+O TPS já era 19,4-20 com o gerador vanilla: a espera só derruba o TPS quando o gerador é lento.
+
+**Falta confirmar com UltraTerraForged ou Epic Terrain e o Spark** (o pedido para rodá-los no cliente de dev ficou
+pendente nesta rodada): `-Pspark -PepicTerrain` estão prontos em `fabric/build.gradle`; o UltraTerraForged não está
+no Modrinth para 1.20.1 (só CurseForge).
+
+A primeira tentativa do "Depois 1" no mundo Terrassic ficou parada em "Preparing spawn area: 89%" por 8 minutos, sem nenhuma
+thread `Worker-Main` viva e a thread do servidor em `prepareLevels`; nenhuma pilha com código do mod. Repetida, passou.
+O código mudado não roda nessa fase (é tick de entidade e do `EcoSpawner`); fica anotado.
+
+### Validação
+
+- `./gradlew build` (Fabric e Forge, com as regressões de pesquisa) e `check_project.py`: passaram. Os jars não trazem
+  nada do Spark nem do Epic Terrain.
+- Regressão de comportamento nas fases que tocam o que mudou (`eco,zones,herdmove,stable,nests,maia,behave,
+  quetzalcoatlus`): população estável, Maiassauro (colônia, ninho coberto, filhote, ladrão), ninhos dos quatro
+  predadores, zonas e eco passaram. "Manada junta" falhou uma vez (a manada migrou no meio dos 90 s: espalhamento 10,2,
+  em fila) e passou na repetição (7,4; alinhamento 0,94). O resto do relatório marca "sem medida" das fases fora
+  desta seleção.
+- `Playtest` (mundo real): **81 de 82**. A falha é o pulo do LOD no cliente a 40 blocos (3,49 contra até 0,89 em
+  volta), desenho no cliente, que esta mudança não toca.
+
+### Com o Epic Terrain (26/11/2026, autorizado pelo Rodrigo, só no cliente de dev: `-Pspark -PepicTerrain`)
+
+Mundo normal com o Epic Terrain 0.3.0 e o Spark, voo de 150 s, mesmo jar (`TERRASSIC_GENPERF_OLD=1` para o antes):
+
+| | TPS | Terrassic na pilha | Architectury na pilha | thread do servidor |
+|---|---:|---:|---:|---:|
+| antes | 17,9 | 7,1% | 2,3% | 11,9 ms/tick |
+| depois | 20,0 | 3,6% | 1,3% | 10,1 ms/tick |
+
+Com o gerador lento, a espera derrubava o TPS; sem ela, o servidor fica em 20. O UltraTerraForged não tem 1.20.1 no Modrinth
+(só no CurseForge) e não foi medido.
+
+Na 1.21.1 entrou o mesmo conserto (`world/Chunks.ready` e as mesmas chamadas); a ferramenta `GenPerfTest` ficou só na 1.20.1.
