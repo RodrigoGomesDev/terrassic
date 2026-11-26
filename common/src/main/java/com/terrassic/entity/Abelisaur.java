@@ -221,6 +221,12 @@ public abstract class Abelisaur extends ApexTheropod {
         return HEAD_CLASH;
     }
 
+    /** Pressed in under the head: the short head hook (no low bite in this rig). */
+    @Override
+    public Strike nearStrike(LivingEntity target) {
+        return HOOK;
+    }
+
     @Override
     public Strike biteFor(LivingEntity target) {
         float r = this.getRandom().nextFloat();

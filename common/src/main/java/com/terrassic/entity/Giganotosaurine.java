@@ -155,6 +155,12 @@ public abstract class Giganotosaurine extends ApexTheropod {
         return super.givesWayTo(rival) && rival.isFemale() == this.isFemale();
     }
 
+    /** Pressed in under the head: the slash down in front of the chest (no low bite in this rig). */
+    @Override
+    public Strike nearStrike(LivingEntity target) {
+        return SLASH;
+    }
+
     @Override
     public Strike biteFor(LivingEntity target) {
         float r = this.getRandom().nextFloat();

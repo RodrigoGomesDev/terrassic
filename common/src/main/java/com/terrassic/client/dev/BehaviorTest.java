@@ -79,7 +79,23 @@ public final class BehaviorTest {
             }
         };
         String only = System.getenv().getOrDefault("TERRASSIC_BEHAVIOR_SPECIES", "styracosaurus,deinosuchus,elasmosaurus");
-        STEPS.add(mc -> mc.level == null || mc.player == null ? -1 : 100);
+        STEPS.add(mc -> {
+            if (mc.level == null && mc.getOverlay() == null && !madeWorld
+                    && !new java.io.File(mc.gameDirectory, "saves/partes").exists()) {
+                madeWorld = true;
+                // a fresh checkout has no "partes" world (--quickPlaySingleplayer partes falls back to the title): a
+                // superflat one, ground on y -61 like the arenas expect
+                net.minecraft.world.level.GameRules rules = new net.minecraft.world.level.GameRules();
+                rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(false, null);
+                mc.createWorldOpenFlows().createFreshLevel("partes", new net.minecraft.world.level.LevelSettings("partes",
+                                net.minecraft.world.level.GameType.CREATIVE, false, net.minecraft.world.Difficulty.NORMAL, true, rules,
+                                net.minecraft.world.level.WorldDataConfiguration.DEFAULT),
+                        new net.minecraft.world.level.levelgen.WorldOptions(1L, false, false),
+                        access -> access.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
+                                .getHolderOrThrow(net.minecraft.world.level.levelgen.presets.WorldPresets.FLAT).value().createWorldDimensions());
+            }
+            return mc.level == null || mc.player == null ? -1 : 100;
+        });
         STEPS.add(mc -> {
             for (String c : new String[]{"gamemode creative @a", "gamerule doDaylightCycle false", "gamerule doWeatherCycle false",
                     "time set 6000", "weather clear", "gamerule doMobSpawning false", "difficulty normal", "kill @e[type=!player]"}) {
@@ -111,7 +127,8 @@ public final class BehaviorTest {
                     + ",cory"                                           // 1.11.0: the Corythosaurus' voice and ear
                     + ",thesc"                                          // 1.11.0: the Thescelosaurus' freeze, bolt and burrow
                     + ",pachy"                                          // 1.11.0: the Pachyrhinosaurus' ring, bout and crossing
-                    + ",nests";   // 1.11: their own eggs and nests
+                    + ",nests"    // 1.11: their own eggs and nests
+                    + ",playerbite";   // 1.11.1: the big predators' bite reaches a player (the Modrinth report)
         }
         if (java.util.stream.Stream.of("roarfear", "aggro", "eggrage", "helpcall", "babystay", "herdmove", "quirks", "feet", "stable").anyMatch(only::contains)) {
             planCleanup110();
@@ -142,6 +159,9 @@ public final class BehaviorTest {
         }
         if (only.contains("stable")) {
             planStable();
+        }
+        if (only.contains("playerbite")) {
+            planPlayerBite();
         }
         if (only.contains("bankexit")) {
             planBankExit();
@@ -5138,6 +5158,9 @@ public final class BehaviorTest {
                 }
             }
         }
+        if (drive != null && mc.player != null) {
+            drive.accept(mc);
+        }
         if (wait > 0) {
             wait--;
             return;
@@ -5300,6 +5323,224 @@ public final class BehaviorTest {
     }
 
     /** 1. The reach by temperament: a hunter notices a player 24 blocks off (16 a small one), 80% crouching. */
+    /** Run every client tick while a phase moves the player itself (null otherwise). */
+    private static java.util.function.Consumer<Minecraft> drive;
+
+    /** The blows of the big predators at a player, one entry per blow: {species, event, anim, dist, off, dy, reach, hit, damage, mob id}. */
+    private static final ConcurrentLinkedQueue<Object[]> BITES = new ConcurrentLinkedQueue<>();
+
+    /**
+     * 1.11.1 (the Modrinth report: "their attack animations play and they never do any damage"): each big predator hunts
+     * the player, in survival on normal, standing still, backing off slowly (crouched), circling it, and pressed under its
+     * head. Every blow of ApexBiteGoal is logged (dist, angle off the snout, height, the reach at the hit, hit or miss and
+     * the damage) and every hit the player takes is counted by its health (the other predators have no bite log).
+     */
+    private static void planPlayerBite() {
+        double x0 = 9400.5D;
+        String[] apex = {"tyrannosaurus", "giganotosaurus", "carnotaurus", "spinosaurus", "daspletosaurus", "albertosaurus",
+                "carcharodontosaurus", "majungasaurus"};
+        String[] others = {"tarbosaurus", "dakotaraptor", "velociraptor", "deinosuchus"};
+        String[] cases = System.getenv().getOrDefault("TERRASSIC_PLAYERBITE_CASES", "still,back,circle,close,fight").split(",");
+        String env = System.getenv().getOrDefault("TERRASSIC_PLAYERBITE_SPECIES", "");
+        List<String> species = new ArrayList<>();
+        for (String sp : apex) {
+            species.add(sp);
+        }
+        for (String sp : others) {
+            species.add(sp);
+        }
+        if (!env.isEmpty()) {
+            species.retainAll(java.util.Arrays.asList(env.split(",")));
+        }
+        prep(x0, 40);
+        STEPS.add(mc -> {
+            REPORT.add("");
+            REPORT.add("== Predators biting the player (1.11.1)" + ("1".equals(System.getenv("TERRASSIC_PLAYERBITE_OLD")) ? " [the old bite]" : ""));
+            watchAt = null;
+            followed = null;
+            noAutoShots = true;
+            command(mc, "time set 1000");
+            com.terrassic.entity.ai.ApexBiteGoal.oldBite = "1".equals(System.getenv("TERRASSIC_PLAYERBITE_OLD"));
+            com.terrassic.entity.ai.ApexBiteGoal.biteLog = (mob, target, event, anim, dist, off, dy, reach, hit, damage) -> {
+                if (target instanceof net.minecraft.world.entity.player.Player) {
+                    BITES.add(new Object[]{mob.speciesId(), event, anim, dist, off, dy, reach, hit, damage, mob.getId()});
+                }
+            };
+            return 20;
+        });
+        for (String sp : species) {
+            for (String cs : cases) {
+                UUID u = id();
+                int[] hits = new int[4];
+                float[] taken = new float[2];
+                STEPS.add(mc -> {
+                    drive = null;
+                    releaseKeys(mc);
+                    command(mc, "kill @e[type=!player,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..80]");
+                    if (!mc.player.isAlive()) {
+                        mc.player.respawn();
+                    }
+                    // on the ground first, then survival: switched in the air (the camera of an earlier phase), the
+                    // player fell to its death and every later case ran with nobody to bite
+                    command(mc, "gamemode creative " + pname(mc));
+                    standAt(mc, x0 - 10.0D, Y, 0.5D, -90.0F);
+                    mc.player.getInventory().selected = 0;
+                    command(mc, "item replace entity " + pname(mc) + " hotbar.0 with " + ("fight".equals(cs) ? "minecraft:iron_sword" : "minecraft:air"));
+                    return 20;
+                });
+                STEPS.add(mc -> {
+                    command(mc, "effect clear " + pname(mc));
+                    command(mc, "effect give " + pname(mc) + " minecraft:health_boost 900 9 true");
+                    command(mc, "effect give " + pname(mc) + " minecraft:saturation 900 1 true");
+                    command(mc, "gamemode survival " + pname(mc));
+                    return 5;
+                });
+                STEPS.add(mc -> {
+                    ServerPlayer p = player(mc);
+                    if (p != null) {
+                        mc.getSingleplayerServer().execute(() -> p.setHealth(p.getMaxHealth()));
+                    }
+                    summon(mc, sp, x0, Y, 0.5D, u, "Hunger:10,Rotation:[90f,0f]");
+                    return 10;
+                });
+                STEPS.add(mc -> {
+                    BITES.clear();
+                    hits[0] = 0;
+                    hits[1] = 0;
+                    hits[2] = 0;
+                    hits[3] = 0;
+                    taken[0] = 0.0F;
+                    taken[1] = 999.0F;
+                    drive = m -> playerBiteDrive(m, u, cs, hits, taken);
+                    return 240;
+                });
+                STEPS.add(mc -> {
+                    drive = null;
+                    releaseKeys(mc);
+                    int started = 0, landed = 0, cut = 0, missed = 0;
+                    float dmg = 0.0F;
+                    StringBuilder miss = new StringBuilder();
+                    for (Object[] b : BITES) {
+                        switch ((String) b[1]) {
+                            case "start" -> started++;
+                            case "cut" -> cut++;
+                            default -> {
+                                if ((Boolean) b[7]) {
+                                    landed++;
+                                    dmg += (Float) b[8];
+                                } else if (++missed > 0 && miss.length() < 600) {
+                                    miss.append(String.format(Locale.ROOT, " [%s d=%.2f off=%.0f dy=%.1f reach=%.2f]", b[2], b[3], b[4], b[5], b[6]));
+                                }
+                            }
+                        }
+                    }
+                    boolean isApex = java.util.Arrays.asList(apex).contains(sp);
+                    StringBuilder starts = new StringBuilder();
+                    for (Object[] b : BITES) {
+                        if ("start".equals(b[1]) && starts.length() < 300) {
+                            starts.append(String.format(Locale.ROOT, " %s@%.1f/%.0f", b[2], b[3], b[4]));
+                        }
+                    }
+                    if (isApex) {
+                        REPORT.add(String.format(Locale.ROOT, "  playerbite %s %s: %d started, %d resolved, %d landed, %d cut, %d hits taken, %.1f damage taken  [closest %.1f, the player its target %d%% of the time]",
+                                sp, cs, started, landed + missed + cut, landed, cut, hits[0], taken[0], taken[1], hits[2] == 0 ? 0 : 100 * hits[1] / hits[2]));
+                        REPORT.add("    starts (anim@dist/off):" + starts);
+                        if (miss.length() > 0) {
+                            REPORT.add("    misses:" + miss);
+                        }
+                    } else {
+                        REPORT.add(String.format(Locale.ROOT, "  playerhits %s %s: %d hits taken, %.1f damage taken  [closest %.1f, the player its target %d%% of the time]", sp, cs,
+                                hits[0], taken[0], taken[1], hits[2] == 0 ? 0 : 100 * hits[1] / hits[2]));
+                    }
+                    command(mc, "kill @e[type=!player,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..80]");
+                    return 5;
+                });
+            }
+        }
+        STEPS.add(mc -> {
+            drive = null;
+            releaseKeys(mc);
+            com.terrassic.entity.ai.ApexBiteGoal.biteLog = null;
+            com.terrassic.entity.ai.ApexBiteGoal.oldBite = false;
+            noAutoShots = false;
+            command(mc, "effect clear " + pname(mc));
+            command(mc, "gamemode creative " + pname(mc));
+            return 10;
+        });
+    }
+
+    private static boolean madeWorld;
+
+    private static void releaseKeys(Minecraft mc) {
+        mc.options.keyDown.setDown(false);
+        mc.options.keyLeft.setDown(false);
+        mc.options.keyShift.setDown(false);
+        mc.options.keyUp.setDown(false);
+    }
+
+    /** One tick of the player in a playerbite case: faces the animal, moves as the case says, and counts what it took. */
+    private static void playerBiteDrive(Minecraft mc, UUID id, String cs, int[] hits, float[] taken) {
+        DinosaurEntity d = server(mc, id);
+        ServerPlayer sp = player(mc);
+        LocalPlayer p = mc.player;
+        if (d == null || sp == null || p == null) {
+            return;
+        }
+        if (sp.getHealth() < sp.getMaxHealth() - 0.01F) {
+            float lost = sp.getMaxHealth() - sp.getHealth();
+            hits[0]++;
+            taken[0] += lost;
+            mc.getSingleplayerServer().execute(() -> sp.setHealth(sp.getMaxHealth()));
+        }
+        hits[2]++;
+        if (d.getTarget() == sp) {
+            hits[1]++;
+        }
+        taken[1] = (float) Math.min(taken[1], Math.sqrt(d.distanceToSqr(sp.getX(), d.getY(), sp.getZ())));
+        if (d.getTarget() == null && d.tickCount % 10 == 0) {
+            mc.getSingleplayerServer().execute(() -> {
+                if (d.getTarget() == null && sp.isAlive()) {
+                    d.setTarget(sp);
+                }
+            });
+        }
+        if ("fight".equals(cs)) {
+            // a player fighting it with a sword: at a sword's reach from its body, in front, a blow every 0.65 s
+            float yaw = d.getYRot() * Mth.DEG_TO_RAD;
+            double r = d.getBbWidth() * 0.5D + 2.2D;
+            p.moveTo(d.getX() - Mth.sin(yaw) * r, d.getY(), d.getZ() + Mth.cos(yaw) * r, p.getYRot(), p.getXRot());
+            p.setDeltaMovement(Vec3.ZERO);
+            Entity mine = mc.level.getEntity(d.getId());
+            if (mine != null && hits[2] % 13 == 0 && mc.gameMode != null) {
+                mc.gameMode.attack(p, mine);
+                p.swing(InteractionHand.MAIN_HAND);
+            }
+        }
+        if ("close".equals(cs)) {
+            // pressed in under the head: right in front of the chest, wherever it turns
+            float yaw = d.getYRot() * Mth.DEG_TO_RAD;
+            double r = d.getBbWidth() * 0.5D + 0.7D;
+            double x = d.getX() - Mth.sin(yaw) * r;
+            double z = d.getZ() + Mth.cos(yaw) * r;
+            p.moveTo(x, d.getY(), z, p.getYRot(), p.getXRot());
+            p.setDeltaMovement(Vec3.ZERO);
+        }
+        double dx = d.getX() - p.getX();
+        double dz = d.getZ() - p.getZ();
+        float yRot = (float) (Mth.atan2(dz, dx) * Mth.RAD_TO_DEG) - 90.0F;
+        p.setYRot(yRot);
+        p.setYHeadRot(yRot);
+        p.setXRot(-10.0F);
+        // backing off: once the animal is about to bite (a player steps back when the jaws come), slowly, crouched
+        double reach = d instanceof com.terrassic.entity.ApexTheropod a ? 6.8D * a.reachScale() * a.getScale() + 1.3D : d.getBbWidth() * 0.5D + 3.0D;
+        if ("back".equals(cs) && Math.sqrt(dx * dx + dz * dz) < reach) {
+            hits[3] = 1;
+        }
+        mc.options.keyDown.setDown(hits[3] == 1);
+        mc.options.keyShift.setDown(hits[3] == 1);
+        mc.options.keyLeft.setDown("circle".equals(cs));
+    }
+
     private static void planAggro() {
         double x0 = 5600.5D;
         prep(x0, 40);

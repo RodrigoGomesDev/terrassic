@@ -337,6 +337,23 @@ if "== Thescelosaurus (1.11.0)" in text:
     m = re.search(r"thesc roots: (\d+) item", text)
     check("thesc: domado acha raízes", m is not None and int(m.group(1)) >= 1, m.group(0) if m else "sem medida")
 
+# 1.11.1, the Modrinth report ("their attack animations play and they never do any damage"): every big predator bites
+# a player in survival standing still, backing off, circling it, pressed in under its head and fighting it with a sword
+# at its chest (BehaviorTest "playerbite"; before the fix the last two were never bitten by the bigger ones)
+if "== Predators biting the player" in text:
+    NEED = {"still": 0.8, "circle": 0.8, "close": 0.8, "back": 0.6}
+    for sp, cs, started, resolved, landed, cut, taken in re.findall(
+            r"playerbite (\w+) (\w+): (\d+) started, (\d+) resolved, (\d+) landed, (\d+) cut, (\d+) hits taken", text):
+        resolved, landed, taken = int(resolved), int(landed), int(taken)
+        need = NEED.get(cs, 0.8)
+        # pressed in at the chest or fighting it at a sword's reach the old bite never started: there it must bite
+        enough = resolved >= (2 if cs in ("close", "fight") else 1)
+        check(f"mordida no jogador: {sp} {cs}", enough and landed >= need * resolved and (landed == 0 or taken > 0),
+              f"{landed} de {resolved} golpes acertaram (mínimo {need:.0%}), {taken} danos sofridos")
+    for sp, cs, taken in re.findall(r"playerhits (\w+) (\w+): (\d+) hits taken", text):
+        if cs in ("still", "close"):
+            check(f"golpe no jogador: {sp} {cs}", int(taken) >= 1, f"{taken} danos sofridos")
+
 bad = [r for r in results if not r[1]]
 for name, ok, detail in results:
     print(("OK    " if ok else "FALHA ") + name + (f"  ({detail})" if detail else ""))

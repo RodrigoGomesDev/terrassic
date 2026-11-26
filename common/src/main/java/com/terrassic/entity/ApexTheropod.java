@@ -367,6 +367,16 @@ public abstract class ApexTheropod extends PredatorDinosaur {
         return this.getRandom().nextFloat() < 0.3F ? BITE : QUICK_BITE;
     }
 
+    /**
+     * The blow for a target pressed in under its head, against the chest (1.11.1, the Modrinth report "the T-rex doesn't
+     * reach me"): a player who comes in to strike stands closer than {@link com.terrassic.entity.ai.ApexBiteGoal}'s
+     * bite distance, and the animal only backed away from it, so it never bit. The head comes down low in front of the
+     * chest; a rig without the low bite snaps.
+     */
+    public Strike nearStrike(LivingEntity target) {
+        return this.hasAnim("bite_low") ? BITE_LOW : QUICK_BITE;
+    }
+
     /** The low sweep at something small, and the head swung in from the side (rexmore.py). */
     protected static final Strike BITE_LOW = new Strike("bite_low", 8, 24, false);
     protected static final Strike BITE_SIDE = new Strike("bite_side", 9, 26, false);

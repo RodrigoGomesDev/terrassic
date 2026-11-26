@@ -46,6 +46,13 @@ public class ApexBiteGoal extends Goal {
     private static final float REACH_ANGLE = 35.0F;
     /** How far from its centre the shoulder reaches what stands beside or behind it. */
     private static final double SIDE_REACH = 4.5D;
+    /** A target that keeps pressing in closer than the bite distance (a player at the chest, sword in hand) is bitten
+     *  after this many ticks there: before 1.11.1 it only backed away, and the player following it was never bitten. */
+    private static final int PRESSED_TICKS = 10;
+    /** How far off the snout's line a blow at a target pressed against the chest may start and land: the head comes
+     *  down in front of the chest, and a step to the side there is a big angle for a small distance. */
+    private static final float NEAR_ANGLE = 55.0F;
+    private static final float NEAR_LAND_ANGLE = 85.0F;
     /** Turning on the spot, degrees per tick. */
     private static final float TURN = 5.0F;
 
@@ -79,7 +86,22 @@ public class ApexBiteGoal extends Goal {
     /** Blows chained so far without a pause (the combo), and the probe: a quick step in and out while circling. */
     private int combo;
     private int probeLeft;
+    /** Ticks the target has stayed closer than the bite distance, and whether the blow under way is the near one. */
+    private int pressed;
+    private boolean near;
     private static final ApexTheropod.Strike SHOVE = new ApexTheropod.Strike("shove", 13, 28, false, true);
+
+    /** The behaviour test's record of every blow (null in play): "start" when the animation begins, "land" when the
+     *  hit is decided (hit or miss, the damage taken) and "cut" when the goal stops with a blow under way. */
+    public interface BiteLog {
+        void log(ApexTheropod mob, LivingEntity target, String event, String anim, double dist, float off, double dy,
+                 double reach, boolean hit, float damage);
+    }
+
+    public static BiteLog biteLog;
+    /** The behaviour test only: the bite as it was before 1.11.1 (no near bite, the narrow landing angle), to measure
+     *  the difference (like {@link com.terrassic.entity.Behaviour#oldAggro}). */
+    public static boolean oldBite;
 
     public ApexBiteGoal(ApexTheropod mob, double speed) {
         this.mob = mob;
@@ -116,6 +138,9 @@ public class ApexBiteGoal extends Goal {
         this.duel = 0;
         this.mob.setAggressive(false);
         this.mob.getNavigation().stop();
+        if (this.pending > 0 && biteLog != null) {
+            biteLog.log(this.mob, this.mob.getTarget(), "cut", this.strike == null ? "?" : this.strike.anim(), 0.0D, 0.0F, 0.0D, 0.0D, false, 0.0F);
+        }
         this.pending = 0;
         this.endPause();
     }
@@ -157,8 +182,18 @@ public class ApexBiteGoal extends Goal {
             if (--this.pending == 0) {
                 double reach = (this.stomping ? 4.0D : REACH + 1.0D) * s + target.getBbWidth() / 2.0D;
                 boolean side = this.strike != null && this.strike.side();
-                if (target.isAlive() && dist <= reach && (off < 60.0F || side) && Math.abs(target.getY() - this.mob.getY()) < 5.0D * s) {
-                    if (this.mob.doHurtTarget(target)) {
+                // a target at the chest is reached by the head coming down in front of it, at a wider angle (not in a
+                // duel: there the guard and the sidestep decide)
+                float angle = !oldBite && this.duel == 0 && (this.near || dist < biteMin * 1.2D) ? NEAR_LAND_ANGLE : 60.0F;
+                boolean inReach = target.isAlive() && dist <= reach && (off < angle || side) && Math.abs(target.getY() - this.mob.getY()) < 5.0D * s;
+                float before = target.getHealth() + target.getAbsorptionAmount();
+                boolean landed = inReach && this.mob.doHurtTarget(target);
+                if (biteLog != null) {
+                    biteLog.log(this.mob, target, "land", this.strike == null ? "?" : this.strike.anim(), dist, off, target.getY() - this.mob.getY(),
+                            reach, landed, before - target.getHealth() - target.getAbsorptionAmount());
+                }
+                if (inReach) {
+                    if (landed) {
                         this.mob.struck(target, this.strike);
                         boolean heavy = this.strike != null && ("shove".equals(this.strike.anim()) || "head_clash".equals(this.strike.anim())
                                 || "ram".equals(this.strike.anim()));
@@ -276,12 +311,22 @@ public class ApexBiteGoal extends Goal {
             } else if (dist < biteMin) {
                 this.turn(yawTo, TURN);
                 this.mob.getMoveControl().strafe(-0.5F, 0.0F);
+                this.pressed++;
             } else {
                 this.turn(yawTo, TURN);
             }
         }
 
-        if (this.cooldown <= 0 && off < REACH_ANGLE && Math.abs(target.getY() - this.mob.getY()) < 4.5D * s) {
+        if (dist >= biteMin) {
+            this.pressed = 0;
+        }
+        if (!oldBite && this.cooldown <= 0 && !small && dist < biteMin && this.pressed >= PRESSED_TICKS && off < NEAR_ANGLE
+                && !this.mob.duels(target) && Math.abs(target.getY() - this.mob.getY()) < 4.5D * s) {
+            // pressed in under the head and staying there: the head comes down at it instead of backing off for ever
+            this.begin(this.mob.nearStrike(target));
+            this.near = true;
+            this.pressed = 0;
+        } else if (this.cooldown <= 0 && off < REACH_ANGLE && Math.abs(target.getY() - this.mob.getY()) < 4.5D * s) {
             if (small) {
                 if (dist < STOMP_REACH * s + target.getBbWidth() / 2.0D) {
                     this.begin(this.mob.feetStrike());
@@ -473,9 +518,17 @@ public class ApexBiteGoal extends Goal {
             this.probeLeft = 0;
         }
         this.strike = strike;
+        this.near = false;
         this.mob.triggerAnim(DinosaurEntity.ACTION_CONTROLLER, strike.anim());
         this.pending = strike.hit();
         LivingEntity t = this.mob.getTarget();
+        if (biteLog != null && t != null) {
+            double bx = t.getX() - this.mob.getX();
+            double bz = t.getZ() - this.mob.getZ();
+            float yawTo = (float) (Mth.atan2(bz, bx) * Mth.RAD_TO_DEG) - 90.0F;
+            biteLog.log(this.mob, t, "start", strike.anim(), Math.sqrt(bx * bx + bz * bz), Math.abs(Mth.wrapDegrees(yawTo - this.mob.getYRot())),
+                    t.getY() - this.mob.getY(), 0.0D, false, 0.0F);
+        }
         if (this.duel > 0 && t instanceof DinosaurEntity rival) {
             rival.incoming(this.mob, strike.hit());
             // the blow carries the body in: a lunge timed to land with the jaws
