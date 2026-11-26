@@ -50,7 +50,7 @@ public class Meteor extends Entity {
         double d = min + r.nextDouble() * (max - min);
         int x = centre.getX() + (int) Math.round(Math.cos(a) * d);
         int z = centre.getZ() + (int) Math.round(Math.sin(a) * d);
-        if (!level.hasChunkAt(new BlockPos(x, 0, z))) {
+        if (!com.terrassic.world.Chunks.readyAt(level, x, z)) {
             return;
         }
         int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
@@ -110,7 +110,7 @@ public class Meteor extends Entity {
             BlockPos bp = BlockPos.containing(p);
             BlockState s = this.level().getBlockState(bp);
             boolean solid = !s.getCollisionShape(this.level(), bp).isEmpty() || !s.getFluidState().isEmpty();
-            if (solid && this.level().hasChunkAt(bp)) {
+            if (solid && com.terrassic.world.Chunks.readyAt(this.level(), bp)) {
                 this.impact(p);
                 return;
             }

@@ -4901,7 +4901,7 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
                         BlockPos pos = center.offset(dx, dy, dz);
                         int px = pos.getX() >> 4;
                         int pz = pos.getZ() >> 4;
-                        if (worldgen ? (px != cx || pz != cz) : !level.hasChunk(px, pz)) {
+                        if (worldgen ? (px != cx || pz != cz) : !com.terrassic.world.Chunks.ready(level, px, pz)) {
                             continue;
                         }
                         BlockPos below = pos.below();

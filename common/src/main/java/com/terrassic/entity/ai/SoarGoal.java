@@ -148,7 +148,7 @@ public class SoarGoal extends Goal {
             this.retarget = 10;
             Vec3 formation = leader.position().add(forward.scale(28.0D - behind)).add(side.scale(lateral))
                     .add(0, (((seed >>> 5) & 3) - 1.5D) * 1.5D, 0);
-            if (this.bird.level().hasChunk(Mth.floor(formation.x) >> 4, Mth.floor(formation.z) >> 4)) {
+            if (com.terrassic.world.Chunks.readyAt(this.bird.level(), Mth.floor(formation.x), Mth.floor(formation.z))) {
                 return formation;
             }
         }
@@ -167,7 +167,7 @@ public class SoarGoal extends Goal {
         double z = this.bird.getZ() + Mth.cos(yaw * Mth.DEG_TO_RAD) * distance;
         int bx = Mth.floor(x);
         int bz = Mth.floor(z);
-        if (!this.bird.level().hasChunk(bx >> 4, bz >> 4)) {
+        if (!com.terrassic.world.Chunks.readyAt(this.bird.level(), bx, bz)) {
             // the edge of the loaded world: circle back over known ground
             if (home == null) {
                 return null;
@@ -176,7 +176,7 @@ public class SoarGoal extends Goal {
             z = home.z;
             bx = Mth.floor(x);
             bz = Mth.floor(z);
-            if (!this.bird.level().hasChunk(bx >> 4, bz >> 4)) {
+            if (!com.terrassic.world.Chunks.readyAt(this.bird.level(), bx, bz)) {
                 return null;
             }
         }
@@ -186,10 +186,10 @@ public class SoarGoal extends Goal {
             double back = yaw + 180.0F + (this.bird.getRandom().nextFloat() * 60.0F - 30.0F);
             int ox = Mth.floor(this.bird.getX() - Mth.sin((float) back * Mth.DEG_TO_RAD) * distance);
             int oz = Mth.floor(this.bird.getZ() + Mth.cos((float) back * Mth.DEG_TO_RAD) * distance);
-            if (this.bird.level().hasChunk(ox >> 4, oz >> 4) && this.habitat(ox, oz)) {
+            if (com.terrassic.world.Chunks.readyAt(this.bird.level(), ox, oz) && this.habitat(ox, oz)) {
                 x = ox + 0.5D;
                 z = oz + 0.5D;
-            } else if (home != null && this.bird.level().hasChunk(Mth.floor(home.x) >> 4, Mth.floor(home.z) >> 4)) {
+            } else if (home != null && com.terrassic.world.Chunks.readyAt(this.bird.level(), Mth.floor(home.x), Mth.floor(home.z))) {
                 x = home.x;
                 z = home.z;
             }

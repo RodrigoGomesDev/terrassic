@@ -218,9 +218,18 @@ public final class EcoSpawner {
             double len = Math.max(1.0D, Math.sqrt(dx * dx + dz * dz));
             int tx = Mth.floor(player.getX() + dx / len * 80.0D + (random.nextDouble() - 0.5D) * 24.0D);
             int tz = Mth.floor(player.getZ() + dz / len * 80.0D + (random.nextDouble() - 0.5D) * 24.0D);
-            passing = new BlockPos(tx, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, tx, tz), tz);
+            passing = new BlockPos(tx, 0, tz);   // its height below, once the spot is known (1.12)
         }
         BlockPos pos = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+        if (passing != null) {
+            // 1.12 (docs/DESEMPENHO_1_11.md "Geração de mundo"): the far side is 80 to 92 blocks off the player, often
+            // a chunk not generated yet when the player explores; asking its height there made the server thread wait
+            // for the generator (the biggest wait of the spawner with a terrain mod). The herd only needs the way: a
+            // chunk not ready yet takes the height of the spot it starts from (MigrateGoal reads the ground as it goes).
+            int ty = Chunks.OLD || Chunks.readyAt(level, passing.getX(), passing.getZ())
+                    ? level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, passing.getX(), passing.getZ()) : pos.getY();
+            passing = new BlockPos(passing.getX(), ty, passing.getZ());
+        }
         if (Math.abs(pos.getY() - playerY) > RADIUS || !level.getFluidState(pos.below()).isEmpty() || !level.getFluidState(pos).isEmpty()) {
             return 0;
         }

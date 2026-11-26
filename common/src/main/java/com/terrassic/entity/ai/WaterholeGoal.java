@@ -103,7 +103,7 @@ public class WaterholeGoal extends Goal {
             for (int i = 0; i < n; i++) {
                 double a = (i + mob.getRandom().nextFloat()) / n * Math.PI * 2.0D;
                 BlockPos col = at.offset((int) (Math.cos(a) * ring), 0, (int) (Math.sin(a) * ring));
-                if (!mob.level().hasChunkAt(col)) {
+                if (!com.terrassic.world.Chunks.readyAt(mob.level(), col)) {
                     continue;
                 }
                 BlockPos top = mob.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, col);
