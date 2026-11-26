@@ -71,6 +71,13 @@ Desempenho (`docs/DESEMPENHO_1_11.md`): `ai/MemoPathFinder`, `DinoParts.Index`, 
 (`DinosaurEntity.standingStill`, `TERRASSIC_NO_STILL=1` desliga), LOD em `client/DinoLod` (`lod_near`/`lod_far`), medida em
 `client/dev/PerfTest` (`TERRASSIC_PERF=1`); ~6 ms/tick e 91-95 FPS com 138 bichos. Jade opcional em `compat/jade`
 (`-Pjade` no runClient; placa de nome sai com o Jade, opção `hud_nameplate_with_jade`).
+**Mordida no jogador (1.11.1, 26/11/2026; relato do Modrinth "a animação toca e não dá dano")**:
+o `ai/ApexBiteGoal` só mordia de `BITE_MIN` (4,2 x escala) para fora e recuava de quem chegava mais perto; o jogador que
+luta de espada fica a ~2 blocos do peito e nunca era mordido (T. rex, Giganotossauro, Espinossauro, Carcarodontossauro,
+Albertossauro). Agora, colado por 0,5 s, ele morde de perto (`ApexTheropod.nearStrike`: `bite_low`, o `hook` no
+Carnotauro, o `slash` no Giganotossauro) e o acerto aceita 85° perto do peito. Teste: fase `playerbite` da `BehaviorTest`
+(na `regressao`; jogador em sobrevivência parado, recuando, em círculo, colado e lutando; `TERRASSIC_PLAYERBITE_OLD=1` mede
+a mordida antiga), checada em `behavior_regression.py`. A `BehaviorTest` cria o mundo plano `partes` se ele não existir.
 **Desenho dos modelos (1.11, `docs/DESEMPENHO_1_11.md`, "Modelos")**: `client/LeanGeoRenderer` (base de `DinosaurRenderer`
 e `CarcassRenderer`) escreve os cubos sem alocar e sem as faces de trás de cubos fechados e opacos; `tools/modelgen/geo_cull.py`
 tira as faces escondidas dos geo.json (roda sozinho no fim do build pelo `_engine/proto.geo_json`; registro em
