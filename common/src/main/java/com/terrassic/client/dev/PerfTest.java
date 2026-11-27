@@ -331,6 +331,7 @@ public final class PerfTest {
             if (spark()) {
                 serverCommand(mc, "spark profiler start");
             }
+            GenPerfTest.startCounting(mc);
             recording = new Recording();
             recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
             recording.enable("jdk.GarbageCollection");
@@ -347,6 +348,8 @@ public final class PerfTest {
             cpuEnd = cpu(mc);
             ticks = mc.getSingleplayerServer().getTickCount() - tickStart;
             REPORT.add("at the end of the recording: " + census(mc));
+            REPORT.add("custom payload packets to the client in the window (GeckoLib animations, the mod's own):");
+            REPORT.addAll(GenPerfTest.stopCounting(Double.parseDouble(env("TERRASSIC_PERF_SECONDS", "60"))));
             if (spark()) {
                 serverCommand(mc, "spark profiler stop --save-to-file");
             }

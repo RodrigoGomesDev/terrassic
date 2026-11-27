@@ -182,6 +182,21 @@ public final class GenPerfTest {
                 + ", simulation distance " + mc.options.simulationDistance().get());
     }
 
+    /** PerfTest: count the custom payloads from now on (the counter of this test, on PerfTest's window). */
+    static void startCounting(Minecraft mc) {
+        listenToPackets(mc);
+        PACKETS.clear();
+        counting = true;
+    }
+
+    /** PerfTest: stop counting; one line per channel, per second of the window. */
+    static List<String> stopCounting(double seconds) {
+        counting = false;
+        List<String> out = new ArrayList<>();
+        new TreeMap<>(PACKETS).forEach((k, v) -> out.add(String.format(Locale.ROOT, "  %-40s %7d packets = %6.1f/s, %9d bytes", k, v[0], v[0] / seconds, v[1])));
+        return out;
+    }
+
     /** The mod's packets (custom payloads) the client gets, by channel: how many and how many bytes. */
     private static void listenToPackets(Minecraft mc) {
         if (mc.getConnection() == null) {
