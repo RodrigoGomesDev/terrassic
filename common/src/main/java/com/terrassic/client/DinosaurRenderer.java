@@ -122,7 +122,8 @@ public class DinosaurRenderer<T extends DinosaurEntity> extends LeanGeoRenderer<
     public void renderCubesOfBone(PoseStack poseStack, GeoBone bone, com.mojang.blaze3d.vertex.VertexConsumer buffer,
                                   int packedLight, int packedOverlay, float red, float green, float blue, float alpha) {
         float min = this.cullPx;
-        if (min <= 0.0F) {
+        if (min <= 0.0F || this.leanActive()) {
+            // 1.11.2: the lean writer leaves the small cubes out itself (skipCube), working the eye out once per bone
             super.renderCubesOfBone(poseStack, bone, buffer, packedLight, packedOverlay, red, green, blue, alpha);
             return;
         }
@@ -138,6 +139,16 @@ public class DinosaurRenderer<T extends DinosaurEntity> extends LeanGeoRenderer<
             this.renderCube(poseStack, cube, buffer, packedLight, packedOverlay, red, green, blue, alpha);
             poseStack.popPose();
         }
+    }
+
+    @Override
+    protected boolean skipCube(GeoCube cube) {
+        float min = this.cullPx;
+        if (min <= 0.0F) {
+            return false;
+        }
+        Vec3 s = cube.size();
+        return Math.max(s.x, Math.max(s.y, s.z)) + 2.0D * cube.inflate() < min;
     }
 
     @Override
