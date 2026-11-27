@@ -91,7 +91,8 @@ def sample(ks, t):
     if t >= ks[-1][0]: return ks[-1][1]
     for i in range(len(ks)-1):
         if ks[i][0] <= t <= ks[i+1][0]:
-            p0 = np.array(ks[max(i-1,0)][1]); p1 = np.array(ks[i][1]); p2 = np.array(ks[i+1][1]); p3 = np.array(ks[min(i+2,len(ks)-1)][1])
+            # as GeckoLib 4.8 plays it (tools/modelgen/gecko_anim.py): its p0 is the segment's own start
+            p1 = np.array(ks[i][1]); p0 = p1; p2 = np.array(ks[i+1][1]); p3 = np.array(ks[min(i+2,len(ks)-1)][1])
             u = (t-ks[i][0])/max(1e-9, ks[i+1][0]-ks[i][0])
             if len(ks[i+1]) > 2 and ks[i+1][2]: return list(p1 + (p2 - p1) * u)
             return list(0.5*((2*p1)+(-p0+p2)*u+(2*p0-5*p1+4*p2-p3)*u*u+(-p0+3*p1-3*p2+p3)*u**3))

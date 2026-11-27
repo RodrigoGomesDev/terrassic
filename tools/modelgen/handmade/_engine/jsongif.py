@@ -2,16 +2,15 @@
 import sys, json, numpy as np
 from PIL import Image
 import geo
+import os as _os
+sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", ".."))
+import gecko_anim as _G
 BG = (198, 214, 230)
 def load_anims(path):
     return json.load(open(path))["animations"]
 def sample(ch, t):
-    ks = sorted((float(k), v["post"]) for k, v in ch.items())
-    if t <= ks[0][0]: return np.array(ks[0][1], float)
-    for (t0, a), (t1, b) in zip(ks, ks[1:]):
-        if t <= t1:
-            u = (t - t0) / max(1e-9, t1 - t0); return np.array(a, float) * (1 - u) + np.array(b, float) * u
-    return np.array(ks[-1][1], float)
+    """the channel at t as GeckoLib plays it (its catmull-rom and linear segments; tools/modelgen/gecko_anim.py)"""
+    return np.array(_G.sample(ch, t), float)
 def pose_at(an, t):
     p = {}
     for b, d in an["bones"].items():

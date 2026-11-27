@@ -1373,9 +1373,17 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
         if (action == null || action.getCurrentAnimation() == null || action.hasAnimationFinished()) {
             return false;
         }
+        // 1.11.2: asked every frame near the camera (the hit parts' layout); the answer kept per animation name
         String name = action.getCurrentAnimation().animation().name();
-        return HEAD_DOWN.contains(name.substring(name.lastIndexOf('.') + 1));
+        if (name != this.headDownName) {
+            this.headDownName = name;
+            this.headDownAnswer = HEAD_DOWN.contains(name.substring(name.lastIndexOf('.') + 1));
+        }
+        return this.headDownAnswer;
     }
+
+    private String headDownName;
+    private boolean headDownAnswer;
 
     /** Development only (client/dev/BehaviorTest): told of every one-shot animation a creature triggers; null in play. */
     public static volatile java.util.function.BiConsumer<DinosaurEntity, String> triggerLog;

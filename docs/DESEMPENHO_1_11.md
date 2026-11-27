@@ -770,3 +770,145 @@ derrubava o TPS para 19); no mundo normal o mod já estava abaixo de 1% desde a 
 - Os logs de comportamento (`[eco]`, `[thesc]`, `[duel]`...) continuam em INFO também no jar; num servidor grande são
   centenas de linhas por minuto. Proposta: só no ambiente de dev ou com uma opção (os testes leem esses logs).
 - O Spark não começa a medir com jogador conectado nesta máquina (ver "Spark"); vale repetir num servidor do jogador.
+
+## Pacote de otimização 1.11.2: cliente (27/11/2026)
+
+Pedido: jogadores ainda veem o mod pesado no Spark e um pediu modelos otimizados. Esta parte cuida só do cliente
+(o servidor é a frente `perf-server`). Branch `perf/client-1.11.2`. Nada aqui muda a aparência de forma visível; o que
+mudaria ficou como proposta no fim.
+
+### Como medir (o `PerfTest` cresceu)
+
+Mesmo `PerfTest` de antes, com janelas exatas (contadores da JVM, não amostras): quadros, CPU e relógio da thread de
+render por quadro e bytes alocados por segundo (render, servidor, todas as threads).
+
+- `TERRASSIC_PERF_SCENE=dense` (padrão: a grade de ~130 bichos), `spread` (os mesmos bichos num leque de 90° na frente da
+  câmera, de 10 a 130 blocos, no chão da mata: onde o LOD trabalha) ou `mounted` (a grade, com o jogador num T. rex
+  domado e selado que anda em círculos dentro da manada).
+- `TERRASSIC_PERF_SCREENS=1`: depois da janela principal, 10 s de cada tela (HUD, Caderno, Guia de Bolso, "Meus dinos").
+- `TERRASSIC_PERF_RELOAD=1`: na tela de título, o tempo desde o início da JVM, duas recargas de recursos (F3+T) e o heap
+  em uso depois de um GC.
+- `TERRASSIC_PERF_SPARK=1` com `-Pspark` roda o profiler do Spark na mesma janela. No cliente de dev o Spark carregou
+  ("Starting background profiler") mas o `profiler start/stop --save-to-file` mandado pelo teste não deixou arquivo;
+  os números de "mod na pilha" abaixo são do JFR, com a mesma atribuição que o Spark faz.
+
+```sh
+TERRASSIC_PERF=1 TERRASSIC_PERF_SCENE=spread TERRASSIC_PERF_LABEL=x caffeinate -dimsu ./gradlew :fabric:runClient
+```
+
+Achado no caminho: a sonda que lista as espécies era criada no nível do SERVIDOR pela thread de render e uma rodada caiu
+com "Accessing LegacyRandomSource from multiple threads"; agora nasce no nível do cliente.
+
+### Onde o tempo estava (antes, cena densa)
+
+Thread de render: 79-82% das amostras com o mod na pilha. O maior pedaço era a animação do GeckoLib
+(`DinoGeoModel.handleAnimations`, 37% das amostras), com `AnimationController.getCurrentKeyFrameLocation` sozinho em
+15% (o GeckoLib procura o quadro-chave da vez andando a lista desde o começo, em cada canal de cada osso, a cada quadro);
+depois a escrita dos vértices (`LeanGeoRenderer.draw`, 16%). Alocação: 236-282 MB/s só na thread de render; o GeckoLib
+recriava a cada quadro uma fila por osso (`AnimationPointQueue` 45 MB/s, `BoneAnimationQueue` 9 MB/s) e a descida pelos
+ossos fazia um `Pose` novo (Matrix4f + Matrix3f) por osso e um `Quaternionf` por eixo girado (~45 MB/s). Memória: **1.287
+MB de heap em uso na tela de título**, quase tudo nos quadros-chave (1,3 milhão de chaves; o GeckoLib guarda três objetos
+`Keyframe` com valores e argumentos por chave).
+
+Os 15 ouvintes de `CLIENT_POST` foram lidos um a um: todos saem cedo (sem mundo, pausado, opção desligada, item não
+segurado) e os de `client/dev` só se registram com a variável de ambiente deles; nenhum aparece no perfil. `AlphaAura` e
+`RoarShake` fazem uma busca de entidades por tick (34 e 24 blocos), o que não aparece nas amostras. As telas não custam
+nada próprio: o quadro é o da cena atrás delas.
+
+### O que mudou (um commit cada)
+
+1. **Menos quadros-chave** (`tools/modelgen/anim_thin.py`, commit `bc91be4f`). Os rigs feitos à mão gravam 20 chaves por
+   segundo em todo canal. Uma chave sai quando a curva sem ela, tocada exatamente como o GeckoLib toca
+   (`tools/modelgen/gecko_anim.py`: o Catmull-Rom dele, cujo p0 é o próprio começo do segmento, e os segmentos lineares),
+   fica a até **0,05° (rotação), 0,01 px (posição) e 0,0005 (escala)** da curva ORIGINAL em todo instante (8 amostras por
+   tick). As chaves que ficam são as originais (mesmo tempo, valor e modo); primeira e última ficam, então duração, emenda
+   do laço e tempo de todo golpe são os mesmos. JSON gravado compacto. **1.303.951 → 643.205 chaves; 118,5 → 36,3 MB.**
+   Roda sozinho no fim de um build de modelo (`geo_cull.after_build` chama) e registra o SHA-1 do arquivo afinado em
+   `tools/modelgen/anim_thin_done.json` (não afina de novo o que já afinou).
+   Prova com o modelo inteiro (`tools/modelgen/anim_thin_check.py`: todos os cubos, todas as animações, a cada meio tick,
+   antes contra depois): maior deslocamento de um canto de cubo **0,67 px do modelo** (Elasmossauro, `wake`: pescoço de
+   sete ossos), 0,43 no Giganotossauro, **≤ 0,33 px em todas as outras**; média 0,02-0,17 px. Menos de um texel do
+   modelo em qualquer pose.
+   As ferramentas que leem animação passaram a ler como o GeckoLib: `_engine/geo.py` (p0 do GeckoLib), `_engine/jsongif.py`
+   e `javagen/parts.py` (via `gecko_anim`; o `parts.py` amostra a grade de 0,05 s em vez da união das chaves). O Java das
+   partes de acerto não foi regerado; regerar com o `gen_species` daria até 0,6 de diferença nas medidas (o
+   Tescelossauro ganha poses porque a grade dele é mais fina que a união antiga).
+2. **Filas do GeckoLib reaproveitadas** (`mixin/client/AnimationControllerMixin`, `6ff81ec4`): enquanto os ossos do
+   modelo são os mesmos objetos na mesma ordem, as filas do quadro anterior são esvaziadas e usadas de novo (o mesmo mapa
+   e filas vazias, como o GeckoLib montaria); modelo novo ou mapa limpo monta do jeito dele.
+3. **Ossos sem alocar** (`LeanGeoRenderer.renderRecursively`, `edb4f32e`): as mesmas operações do GeckoLib, na mesma
+   ordem, no topo da pilha, desfeitas de uma cópia guardada por profundidade (como o `popPose`); um `Quaternionf` reusado
+   faz o que `Axis.XP/YP/ZP` + `mulPose` faziam. Osso que rastreia matrizes (pés, chapéu) segue o caminho do GeckoLib.
+   O corte de cubos de meio pixel do LOD passou para dentro do escritor enxuto (`skipCube`), com o olho calculado uma vez
+   por osso e sem `pushPose` por cubo.
+4. **Perguntas por quadro** (`172bc155`): `isHeadDown` no cliente (as partes perguntam a cada quadro; fazia `substring`)
+   guarda a resposta por nome de animação; `FlyingDinosaur.isAirborne` no cliente faz o teste de colisão uma vez por tick
+   e caixa.
+5. **PNG sem perda** (`tools/validation/compress_png.py`, `59a66975`): zlib no máximo com o melhor filtro, cada arquivo
+   decodificado de novo e comparado pixel a pixel antes de trocar. 1.708 arquivos, **14,0 → 8,4 MB**. Rodar de novo
+   depois de regerar texturas.
+
+### Antes e depois
+
+Rodadas na máquina deste Mac com outro agente trabalhando no servidor (carga anotada). As rodadas "par" foram feitas
+seguidas, com a máquina livre (carga 3-7): a base (`2bdeae59`, só o PerfTest novo) e logo depois o final.
+
+| Cena | Rodada | FPS | render ms CPU/quadro | render ms relógio/quadro | alocação render MB/s | alocação total MB/s |
+|---|---|---:|---:|---:|---:|---:|
+| densa | antes 1 / 2 | 87,3 / 81,1 | 9,64 / 10,42 | 11,45 / 12,33 | 236 / 254 | 281 / 336 |
+| densa | depois 1 / 2 | 93,9 / 97,1 | 8,95 / 8,43 | 10,65 / 10,29 | 165 / 142 | 204 / 202 |
+| densa | **par: antes → depois** | **88,4 → 100,8** | **9,54 → 8,23** | 11,32 → 9,92 | **282 → 164** | 326 → 212 |
+| espalhada | antes 1 / 2* | 81,6 / 46,0* | 10,36 / 18,69* | 12,25 / 21,76* | 229 / 128* | 272 / 216* |
+| espalhada | depois 1 / 2 | 111,7 / 104,6 | 7,35 / 7,85 | 8,95 / 9,56 | 105 / 121 | 148 / 165 |
+| espalhada | **par: antes → depois** | **97,3 → 112,9** | **8,55 → 7,34** | 10,28 → 8,85 | **267 → 117** | 306 → 162 |
+| montada | antes 1 / 2* | 79,5 / 59,8* | 10,83 / 14,66* | 12,57 / 16,73* | 195 / 170* | 332 / 295* |
+| montada | depois 1 / 2 | 100,7 / 100,1 | 8,47 / 8,43 | 9,93 / 9,99 | 158 / 145 | 222 / 257 |
+
+\* máquina carregada (carga 10-17, outro cliente rodando): não comparar sozinha.
+
+Pausas de GC na janela de 60 s: 249-483 ms antes, 124-283 ms depois. Fração da thread de render com o mod na pilha:
+79-82% → 77-78% (densa); o que sobra é sobretudo vértice e a animação que de fato muda a pose.
+Telas (10 s cada, depois da densa; o quadro é a cena atrás): HUD 98,9 → 86,4 fps, Caderno 79,7 → 79,1, Guia 95,0 → 95,7,
+"Meus dinos" 98,7 → 96,5 — iguais dentro do ruído da cena; nenhuma tem custo próprio que apareça.
+
+Carga e memória:
+
+| | antes | depois |
+|---|---:|---:|
+| heap em uso depois de GC, tela de título | 1.287 MB (3 rodadas) | **968 MB** (3 rodadas) |
+| heap depois de GC, fim da cena densa | 1.614-1.627 MB | 1.297-1.316 MB |
+| recarga de recursos (F3+T) | 3,9-4,7 s | 3,1-3,6 s |
+| JVM até a tela de título | 18,9-24,8 s | 18,0-22,4 s (ruído do Gradle e da máquina) |
+
+Tamanhos:
+
+| | antes | depois |
+|---|---:|---:|
+| jar Fabric / Forge | 30,74 / 30,79 MB | **25,74 / 25,79 MB** |
+| animation.json (descompactado / no jar) | 118,5 / 7,5 MB | 36,3 / 4,0 MB |
+| PNG (no disco / no jar) | 14,0 / 9,9 MB | 8,4 / 8,4 MB |
+| OGG (496 sons, todos usados) | 8,7 MB | igual |
+| geo.json | 4,1 MB | igual (o SHA-1 dele é a chave do `geo_cull`) |
+
+Maiores arquivos que sobraram: `argentinosaurus_*` (512 × 2048, 0,44 MB cada), panoramas do título (6 × 1024², 0,23-0,34
+MB), `alamosaurus_*` e `dreadnoughtus_*` (512 × 1024); os sons são mono 44,1 kHz Vorbis ~60-86 kbps, já enxutos.
+
+### Validação
+
+- `anim_thin_check.py` (acima), `check_project.py` (0 erros), `audit_animations.py`, `./gradlew build` (Fabric e Forge).
+- Regressão no jogo, fases `moves,duels,playerbite`: **17 de 17 duelos** e **todas as mordidas/golpes no jogador** OK;
+  `moves` gerou as 89 fotos dos golpes. As outras 50 "falhas" do relatório são das fases que não foram rodadas (sem medida).
+- Forge: compila; o mixin no GeckoLib só foi exercitado no Fabric.
+
+### Propostas (para o Rodrigo decidir)
+
+1. **LOD da animação mais cedo**: hoje começa a 32 blocos; na cena espalhada metade dos bichos está mais perto que isso.
+   `lod_near` 24 e `lod_far` 48 cortariam mais animação; muda o quanto a pose "anda de dois em dois quadros" de perto
+   (o Playtest já acusa o pulo a 40 blocos).
+2. **Ossos escondidos ainda animados**: o GeckoLib anima ossos que o `DinoGeoModel` esconde depois (display do outro
+   sexo, sela, partes de filhote/adulto). Pular a animação deles pede outro mixin no GeckoLib; ganho estimado pequeno
+   (poucos ossos por bicho), não feito.
+3. **Atlas de peles**: as peles 512 × 1024/2048 dos saurópodes antigos têm muito espaço vazio; reempacotar o UV reduziria a
+   memória de textura (41 MB de RGBA nas peles), mas é mudança de modelo e pede regerar e conferir cada espécie.
+4. **Tolerância das chaves**: 0,1° e 0,02 px tirariam 71% das chaves em vez de 63% (Majungassauro), com deslocamento
+   maior; a prova com o modelo inteiro não foi feita nessa tolerância (o pescoço do Elasmossauro é o caso a olhar).
