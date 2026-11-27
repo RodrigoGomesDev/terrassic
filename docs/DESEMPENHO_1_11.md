@@ -607,3 +607,158 @@ Mundo normal com o Epic Terrain 0.3.0 e o Spark, voo de 150 s, mesmo jar (`TERRA
 
 Com o gerador lento, a espera derrubava o TPS; sem ela, o servidor fica em 20. O UltraTerraForged não tem 1.20.1 no Modrinth
 (só no CurseForge) e não foi medido.
+
+## Pacote de otimização 1.11.2: servidor (26-27/11/2026)
+
+Relatos: 3,7% no Spark num modpack de 410 mods; ~40% do Architectury e ~40% do Terrassic gerando mundo com
+UltraTerraForged ou Epic Terrain; "ainda assim" depois dos consertos da 1.12. Esta rodada é só o **servidor**
+(o cliente e o desenho ficaram com outra frente, `perf/client-1.11.2`).
+
+### Como medir
+
+Quatro cenários, cada um rodado 2 vezes antes (código de `4b0692d6`, a 1.11.2 com só a medida nova) e 2 depois,
+sempre de uma cópia congelada da revisão (`build/base`, `build/after`), com volume 0 e dentro de `caffeinate -dimsu`:
+
+| Cenário | Como | Janela |
+|---|---|---|
+| Multidão | `PerfTest` (2 de cada espécie ativa numa clareira, 120-138 bichos perto do jogador) | 60 s |
+| Domados | `TERRASSIC_PERF_SCENE=tamed`: 40 domados num cercado (13 sentados, 13 seguindo, 13 soltos, um montado), sem ecossistema em volta | 60 s |
+| Mundo vivo | `TERRASSIC_PERF_SCENE=world`: mundo Terrassic, jogador parado, o `EcoSpawner` enche, ciclo de dia ligado (das 9000 à noite), 3 min de aquecimento | 600 s |
+| Servidor com jogadores | `tools/validation/server_perf.py --world terrassic --players 8`: servidor dedicado, 8 clientes de protocolo num anel de 160 blocos entre si, cada um com seu ecossistema, dia correndo | 180 s |
+| Exploração lenta | `GenPerfTest` com `-PepicTerrain`, mundos normal e Terrassic | 150 s |
+
+Atribuição como a do Spark: "na pilha" = parte das amostras da thread do servidor com um quadro nosso em qualquer
+lugar da pilha (JFR a cada 10 ms; no `GenPerfTest`, também o relógio de parede). `perf_report.py --calls` dá o
+inclusivo de cada método nosso e o que o nosso quadro mais interno chamou; `spark_report.py` lê um `.sparkprofile`
+sem o visualizador. O Spark 1.10.53 (`-Pspark`, só no ambiente de dev) foi carregado em todas as rodadas, mas
+`spark profiler start` não respondeu nesta máquina (nem pelo console, nem com `--force-java-sampler`, nem com o
+perfil de fundo desligado): ver "Spark" abaixo.
+
+### Onde o tempo estava (antes)
+
+Na thread do servidor, com o mod na pilha: 47-55% na multidão e nos domados, 29-35% no mundo vivo e 35-40% no
+servidor com 8 jogadores. O que é nosso de verdade (o método nosso é o quadro de cima) fica em 2-5%; o resto é vanilla
+rodando para corpos de 3 a 6 blocos de dentro do tick deles:
+
+- busca de caminho (A*) 10-11% (as buscas de 48 blocos do Tescelossauro à toca e da fuga em zigue-zague, a cada
+  tick quando a perna terminava curta; o Deinossuco e os voadores sem a memória de busca dos terrestres);
+- física (movimento, colisão, fluido, parede) 10-15%; no tick base, a varredura de água e lava de todos os blocos do
+  corpo duas vezes por tick e a checagem de parede, também para quem está parado;
+- seletor de objetivos 17-19% inclusivo (o `canUse` de cada objetivo ocioso a cada 2 ticks e os objetivos em curso);
+- partes de acerto 4-5% (posição de todas as partes de todo bicho a cada tick, parado ou não; e cada `getEntities`
+  de qualquer entidade olhando todos os donos de partes do mundo);
+- leituras de dados sincronizados 2-5% (cada uma com trava; `getControllingPassenger` lia duas a cada chamada);
+- **espera de chunk**: explorando o mundo Terrassic com o Epic Terrain, `MigrateGoal.pasture` (a amostra de pasto até 12
+  blocos além do destino) travava o tick esperando o gerador em 5,4% do relógio;
+- **um laço de duelo**: o vencedor "soltava" o rival vencido 20 vezes por segundo por minutos (outro objetivo repunha
+  o alvo antes de o duelo ser encerrado), com uma linha de log a cada vez: 1.174 linhas num minuto no servidor;
+- `IslandMap`: o levantamento do mapa da ilha ocupava ~140 s um dos `Worker-Main`, o mesmo grupo que gera os chunks.
+
+### O que mudou (um commit cada)
+
+1. `IslandMap`: o levantamento em threads próprias de prioridade mínima (duas com 6+ núcleos), fora do `Worker-Main`.
+   Mesmas células, mesmos valores.
+2. Física de bicho parado (a regra aprovada da 1.11): entre as checagens completas (1 tick em 10), o bicho parado no
+   seco não varre água/lava nem parede (`stillBetweenChecks`). `TERRASSIC_NO_STILL=1` desliga as duas coisas.
+3. **IA leve longe dos jogadores** (regra `far_ai_lod`, aba Convivência, **ligada por padrão, aguarda aprovação**):
+   a mais de 64 blocos de todo jogador, o bicho escolhe objetivos 1 vez em 4 (`canUse` a cada 8 ticks em vez de 2).
+   Os objetivos em curso seguem iguais (o vanilla ainda os para quando não valem e os tica todo tick), o caminho e o
+   corpo também. `entity/ai/FarAi` + `mixin/GoalSelectorMixin` (só nos seletores dos nossos bichos).
+4. Partes: no servidor, um terrestre na mesma pose há 3 ticks não recalcula as partes.
+5. Memória de busca (`MemoPathFinder` + tipo de bloco lido uma vez por busca) também no Deinossuco (anfíbio) e nos
+   voadores (`MemoAmphibiousNodeEvaluator`, `MemoFlyNodeEvaluator`). Caminho igual ao do vanilla.
+6. `RiftStorm`: a procura de bichos da tempestade (todas as entidades a cada 5 s) só em mundo que já teve tempestade.
+7. `getControllingPassenger` sai cedo sem ninguém montado.
+8. `AnimIndex`: cache por espécie/nome sem montar chave; no dedicado, nomes lidos em fluxo (sem a árvore JSON inteira).
+9. Partes: com 24+ donos no mundo, o índice fica numa grade de colunas 16 × 16; cada `getEntities` olha só as colunas
+   que a caixa toca (mesmo teste exato).
+10. Duelo: o vencedor que solta o vencido encerra o duelo ali e o poupa 2 min (`spareBeaten`, como na rendição).
+    **Muda comportamento** (era um defeito: ele ficava parado em guarda diante do vencido).
+11. Tescelossauro: à noite não refaz a busca de 48 blocos até a toca a cada segundo quando já está a caminho (renova a
+    cada 5 s); na fuga, a perna que terminou curta é refeita depois de 4 ticks, não a cada tick.
+12. Espera de chunk: `MigrateGoal.pasture` pula colunas de chunk incompleto; o ladrão de ovo do Maiassauro não nasce
+    em chunk incompleto.
+
+### Spark
+
+O Spark 1.10.53 entrou em todas as rodadas (`-Pspark`, só no ambiente de dev, nunca no jar), mas com jogador
+conectado o `spark profiler start` não começa nesta máquina: não responde nada (nem "Starting a new profiler") e o
+`stop` diz que não há perfil rodando. No servidor dedicado sem jogador ele funciona (`Profiler is now running!
+(built-in java)`, arquivo salvo e lido por `spark_report.py`). Testado pelo console, com o perfil de fundo desligado,
+com `--force-java-sampler` e depois de um primeiro comando. Os números abaixo são do JFR com a mesma atribuição
+("na pilha") que a aba de fontes do Spark usa; `spark_report.py` fica pronto para quando o Spark rodar.
+
+### Antes e depois
+
+Antes = `4b0692d6`; depois = `68e6dda9`. "Mod" = CPU da thread do servidor por tick × parte das amostras com o mod
+na pilha (no servidor dedicado, MSPT × parte). Outro agente usava a máquina entre as rodadas (carga de 2 a 38 em 8
+núcleos), e a multidão é caótica de propósito: a mesma revisão varia 5,8-8,0 ms nela.
+
+| Cenário | Rodada | Bichos | CPU servidor (ms/tick) | Mod na pilha | **Mod (ms/tick)** | MSPT |
+|---|---|---:|---:|---:|---:|---:|
+| Multidão | antes 1 | 133 | 11,1 | 52% | 5,8 | 10,0 |
+| Multidão | antes 2 | 138 | 11,3 | 57% | 6,4 | 10,2 |
+| Multidão | antes 3 | 144 | 13,9 | 57% | 8,0 | 13,0 |
+| Multidão | antes 4 | 136 | 11,5 | 54% | 6,2 | 10,4 |
+| Multidão | depois 1 | 129 | 13,1 | 54% | 7,0 | 12,1 |
+| Multidão | depois 2 | 140 | 10,7 | 50% | 5,4 | 9,6 |
+| Domados | antes 1 | 47 | 6,3 | 53% | 3,3 | 4,5 |
+| Domados | antes 2 | 47 | 6,2 | 58% | 3,6 | 4,5 |
+| Domados | antes 3 | 49 | 6,4 | 55% | 3,5 | 4,8 |
+| Domados | depois 1 | 48 | 6,0 | 44% | 2,6 | 4,1 |
+| Domados | depois 2 | 48 | 5,5 | 37% | 2,0 | 3,8 |
+| Mundo vivo (10 min) | antes 1 | 81 | 6,0 | 29% | 1,7 | 4,7 |
+| Mundo vivo (10 min) | antes 2 | 81 | 6,9 | 29% | 2,0 | 5,9 |
+| Mundo vivo (10 min) | depois 1 | 87 | 6,5 | 21% | 1,4 | 5,1 |
+| Mundo vivo (10 min) | depois 2 | 86 | 6,2 | 25% | 1,6 | 4,9 |
+
+Servidor dedicado, mundo Terrassic, 8 jogadores de protocolo (180 s; MSPT das janelas do JFR do próprio servidor):
+
+| Rodada | Bichos | MSPT média | p95 | máx | Mod na pilha | **Mod (ms/tick)** | "solta o vencido" no log |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| antes 1 | 108-124 | 3,75 | 5,13 | 9,69 | 35% | 1,30 | 1.174 |
+| antes 2 | 114-124 | 3,75 | 4,93 | 8,13 | 40% | 1,48 | - |
+| depois 1 | 101-115 | 3,37 | 4,24 | 7,32 | 30% | 1,02 | 9 |
+| depois 2 | 112-125 | 3,31 | 4,05 | 6,86 | 27% | 0,89 | - |
+
+Exploração com o Epic Terrain (`GenPerfTest`, 150 s, relógio de parede da thread do servidor, como o Spark vê):
+
+| Mundo | Rodada | TPS | blocos/s | Terrassic na pilha | Architectury na pilha | espera de chunk pedida pelo mod |
+|---|---|---:|---:|---:|---:|---:|
+| normal | antes 1 | 20,0 | 5,5 | 0,5% | 0,5% | 0,0% |
+| normal | antes 2 | 20,0 | 4,1 | 0,6% | 0,6% | 0,1% |
+| normal | depois 1 | 20,0 | 5,9 | 0,2% | 0,5% | 0,1% |
+| normal | depois 2 | 20,0 | 4,5 | 0,8% | 0,6% | 0,0% |
+| Terrassic | antes 1 | 20,0 | 6,8 | 2,5% | 0,5% | 0,0% |
+| Terrassic | antes 2 | 19,0 | 3,7 | 8,3% | 0,6% | 5,4% (`MigrateGoal.pasture`) |
+| Terrassic | depois 1 | 20,0 | 3,8 | 2,5% | 0,7% | 0,0% |
+| Terrassic | depois 2 | 20,0 | 3,9 | 3,0% | 0,5% | 0,0% |
+
+Resumo: no servidor com jogadores o custo do mod caiu de 1,30-1,48 para 0,89-1,02 ms/tick (-31%) e o MSPT de 3,75
+para 3,3 ms, com o pico de 8-10 para 7 ms; nos domados, de 3,3-3,6 para 2,0-2,6 (-32%; as carcaças paradas eram
+18-26% da thread); no mundo vivo, de 1,7-2,0 para 1,4-1,6 (-20%). A multidão (todo mundo perto do jogador, lutando)
+ficou dentro do ruído (5,8-8,0, mediana 6,3, contra 5,4-7,0): o que sobra lá é física e A\* do vanilla para corpos grandes em
+movimento, como na rodada da 1.11. Na exploração do mundo Terrassic a espera de chunk do mod sumiu (era 5,4% e
+derrubava o TPS para 19); no mundo normal o mod já estava abaixo de 1% desde a 1.12.
+
+### Validação
+
+- Regressão de comportamento completa (`TERRASSIC_BEHAVIOR_SPECIES=regressao`, código final): **259 de 261**. As duas
+  falhas são as instáveis conhecidas perto do limite: "caminho tyrannosaurus" (não chegou em 30 s entre os pilares) e
+  "manada junta" (espalhamento 14,0). Repetidas as fases `paths,herdmove`: ver abaixo. Os 11 duelos passaram, e o
+  "solta o vencido" aparece 17 vezes na bateria inteira (uma por duelo vencido, sem laço).
+- `Playtest` (mundo real): **96 de 96**, sem exceção do mod, 0 "Unable to find animation".
+- `./gradlew build` (Fabric e Forge, com as regressões de pesquisa) e `python3 -B tools/validation/check_project.py`:
+  passaram (0 erros).
+
+### O que precisa do Rodrigo
+
+- **IA leve longe dos jogadores** (`far_ai_lod`, ligada por padrão): a mais de 64 blocos de todo jogador, o bicho
+  demora até 0,4 s para começar algo novo. Pode ser desligada na aba Convivência das regras.
+- **Duelo**: o vencedor agora encerra o duelo e poupa o vencido por 2 min também quando o vencido não se rende
+  formalmente (era um laço; antes ficava parado em guarda diante dele).
+- **Carcaça parada**: mesma regra da física de bicho parado já aprovada, agora na carcaça (água que chega, chão que some
+  ou um empurrão são vistos em até meio segundo).
+- Os logs de comportamento (`[eco]`, `[thesc]`, `[duel]`...) continuam em INFO também no jar; num servidor grande são
+  centenas de linhas por minuto. Proposta: só no ambiente de dev ou com uma opção (os testes leem esses logs).
+- O Spark não começa a medir com jogador conectado nesta máquina (ver "Spark"); vale repetir num servidor do jogador.

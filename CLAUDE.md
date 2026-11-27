@@ -71,6 +71,12 @@ Desempenho (`docs/DESEMPENHO_1_11.md`): `ai/MemoPathFinder`, `DinoParts.Index`, 
 (`DinosaurEntity.standingStill`, `TERRASSIC_NO_STILL=1` desliga), LOD em `client/DinoLod` (`lod_near`/`lod_far`), medida em
 `client/dev/PerfTest` (`TERRASSIC_PERF=1`); ~6 ms/tick e 91-95 FPS com 138 bichos. Jade opcional em `compat/jade`
 (`-Pjade` no runClient; placa de nome sai com o Jade, opção `hud_nameplate_with_jade`).
+**Servidor (1.11.2, 27/11/2026, `docs/DESEMPENHO_1_11.md`, "Pacote de otimização 1.11.2: servidor")**: regra
+`far_ai_lod` (`entity/ai/FarAi` + `mixin/GoalSelectorMixin`: a mais de 64 blocos de todo jogador, objetivos escolhidos
+1 vez em 4; ligada, aguarda aprovação), carcaça e bicho parados sem varredura de fluido/parede (`TERRASSIC_NO_STILL=1`
+desliga), partes com memória de pose e grade, memória de busca no Deinossuco e voadores, laço do duelo
+(`spareBeaten`), espera de chunk em `MigrateGoal.pasture`, `IslandMap` fora do `Worker-Main`. Medida: `PerfTest`
+(`TERRASSIC_PERF_SCENE=crowd|world|tamed`), `server_perf.py` (dedicado com jogadores de protocolo), `perf_report.py --calls`.
 **Mordida no jogador (1.11.1, 26/11/2026; relato do Modrinth "a animação toca e não dá dano")**:
 o `ai/ApexBiteGoal` só mordia de `BITE_MIN` (4,2 x escala) para fora e recuava de quem chegava mais perto; o jogador que
 luta de espada fica a ~2 blocos do peito e nunca era mordido (T. rex, Giganotossauro, Espinossauro, Carcarodontossauro,
