@@ -11,7 +11,6 @@ import com.terrassic.Terrassic;
 import com.terrassic.config.Rules;
 import dev.architectury.event.events.common.CommandRegistrationEvent;
 import dev.architectury.event.events.common.PlayerEvent;
-import dev.architectury.event.events.common.TickEvent;
 import dev.architectury.networking.NetworkManager;
 import io.netty.buffer.Unpooled;
 import net.minecraft.ChatFormatting;
@@ -57,7 +56,7 @@ public final class RulesNetwork {
         });
         PlayerEvent.PLAYER_JOIN.register(RulesNetwork::sync);
         PlayerEvent.PLAYER_QUIT.register(p -> TOLD.remove(p.getUUID()));
-        TickEvent.SERVER_POST.register(RulesNetwork::watchPermissions);
+        // the permission watch is called by world/TickHub
         CommandRegistrationEvent.EVENT.register((dispatcher, registry, selection) -> {
             for (String name : new String[]{"regras", "rules", "reglas"}) {
                 dispatcher.register(Commands.literal(Terrassic.MOD_ID).then(Commands.literal(name).executes(ctx -> {
@@ -95,7 +94,7 @@ public final class RulesNetwork {
     /** What each player was last told about editing, so the pause button follows /op, /deop and /gamemode. */
     private static final Map<UUID, Boolean> TOLD = new HashMap<>();
 
-    private static void watchPermissions(MinecraftServer server) {
+    public static void watchPermissions(MinecraftServer server) {
         if (server.getTickCount() % 40 != 0) {
             return;
         }

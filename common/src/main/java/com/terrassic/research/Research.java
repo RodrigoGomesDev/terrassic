@@ -15,13 +15,13 @@ import com.terrassic.item.SketchItem;
 import com.terrassic.registry.ModItems;
 import dev.architectury.event.EventResult;
 import dev.architectury.event.events.common.BlockEvent;
-import dev.architectury.event.events.common.EntityEvent;
 import dev.architectury.event.events.common.PlayerEvent;
-import dev.architectury.event.events.common.TickEvent;
 import net.minecraft.advancements.Advancement;
 import net.minecraft.advancements.AdvancementProgress;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.player.Player;
@@ -81,14 +81,7 @@ public final class Research {
                 changed(player, k, true);
             }
         });
-        TickEvent.PLAYER_POST.register(Research::onPlayerTick);
-        EntityEvent.LIVING_DEATH.register((entity, source) -> {
-            if (entity instanceof DinosaurEntity dino && source.getEntity() instanceof ServerPlayer player) {
-                defeated(player, dino.speciesId());
-                fillSample(player, dino.speciesId());
-            }
-            return EventResult.pass();
-        });
+        // the player tick and the death listener are called by world/TickHub (one dispatcher for the mod)
         PlayerEvent.CRAFT_ITEM.register((player, stack, inventory) -> {
             if (player instanceof ServerPlayer sp && stack.getItem() instanceof SpearItem) {
                 objective(sp, Objective.FIRST_SPEAR);
@@ -176,8 +169,17 @@ public final class Research {
         return true;
     }
 
-    private static void onPlayerTick(Player player) {
-        if (!(player instanceof ServerPlayer sp) || (sp.tickCount + sp.getId()) % 20 != 0 || sp.isSpectator()) {
+    /** A living thing died (world/TickHub, was its own EntityEvent.LIVING_DEATH listener). */
+    public static void onDeath(LivingEntity entity, DamageSource source) {
+        if (entity instanceof DinosaurEntity dino && source.getEntity() instanceof ServerPlayer player) {
+            defeated(player, dino.speciesId());
+            fillSample(player, dino.speciesId());
+        }
+    }
+
+    /** After a server player ticked (world/TickHub, was TickEvent.PLAYER_POST). */
+    public static void onPlayerTick(ServerPlayer sp) {
+        if ((sp.tickCount + sp.getId()) % 20 != 0 || sp.isSpectator()) {
             return;
         }
         Knowledge k = knowledge(sp);

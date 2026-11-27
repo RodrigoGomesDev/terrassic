@@ -11,11 +11,8 @@ import com.terrassic.registry.ModItems;
 import com.terrassic.research.GuideSpecies;
 import com.terrassic.research.Objective;
 import com.terrassic.research.Research;
-import dev.architectury.event.EventResult;
 import dev.architectury.event.events.common.CommandRegistrationEvent;
-import dev.architectury.event.events.common.EntityEvent;
 import dev.architectury.event.events.common.PlayerEvent;
-import dev.architectury.event.events.common.TickEvent;
 import dev.architectury.networking.NetworkManager;
 import io.netty.buffer.Unpooled;
 import net.minecraft.commands.CommandBuildContext;
@@ -78,10 +75,9 @@ public final class RiftStorm {
     }
 
     public static void init() {
-        TickEvent.SERVER_LEVEL_POST.register(RiftStorm::tick);
+        // the tick and the death listener are called by world/TickHub
         PlayerEvent.PLAYER_JOIN.register(p -> send(p, Data.get(p.server).active));
         PlayerEvent.CHANGE_DIMENSION.register((p, from, to) -> send(p, Data.get(p.server).active));
-        EntityEvent.LIVING_DEATH.register(RiftStorm::onDeath);
         CommandRegistrationEvent.EVENT.register(RiftStorm::commands);
     }
 
@@ -91,7 +87,7 @@ public final class RiftStorm {
 
     // ------------------------------------------------------------------ the storm's life
 
-    private static void tick(ServerLevel level) {
+    static void tick(ServerLevel level) {
         if (level.dimension() != Level.OVERWORLD) {
             return;
         }
@@ -252,9 +248,9 @@ public final class RiftStorm {
         }
     }
 
-    private static EventResult onDeath(LivingEntity entity, DamageSource source) {
+    static void onDeath(LivingEntity entity, DamageSource source) {
         if (entity.level().isClientSide) {
-            return EventResult.pass();
+            return;
         }
         if (entity instanceof ServerPlayer p) {
             Data.get(p.server).survivors.remove(p.getUUID());
@@ -264,7 +260,6 @@ public final class RiftStorm {
         if (entity instanceof DinosaurEntity dino && dino.isRift() && source.getEntity() instanceof ServerPlayer killer) {
             Research.award(killer, "chapter1/rift_anomaly");
         }
-        return EventResult.pass();
     }
 
     // ------------------------------------------------------------------ sync and command

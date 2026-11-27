@@ -6,7 +6,6 @@ import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.entity.FlyingDinosaur;
 import com.terrassic.entity.SwimmingDinosaur;
 import dev.architectury.event.events.common.LifecycleEvent;
-import dev.architectury.event.events.common.TickEvent;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -88,7 +87,7 @@ public final class EcoSpawner {
     }
 
     public static void init() {
-        TickEvent.SERVER_LEVEL_POST.register(EcoSpawner::tick);
+        // the tick is called by world/TickHub
         LifecycleEvent.SERVER_STOPPED.register(server -> {
             WILD.clear();
             LAST_COUNT.clear();
@@ -96,19 +95,26 @@ public final class EcoSpawner {
         });
     }
 
-    private static void tick(ServerLevel level) {
+    /** After the level ticked (world/TickHub). Allocates nothing on the ticks when no player has its turn. */
+    static void tick(ServerLevel level) {
         long time = level.getGameTime();
-        if (!level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) {
+        List<ServerPlayer> all = level.players();
+        int turn = 0;
+        for (int i = 0; i < all.size(); i++) {
+            ServerPlayer p = all.get(i);
+            if (!p.isSpectator() && SpawnBudget.isTurn(time, p.getUUID().hashCode(), PERIOD)) {
+                turn++;
+            }
+        }
+        if (turn == 0 || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) {
             return;
         }
-        List<ServerPlayer> players = new ArrayList<>();
-        for (ServerPlayer p : level.players()) {
+        List<ServerPlayer> players = new ArrayList<>(turn);
+        for (int i = 0; i < all.size(); i++) {
+            ServerPlayer p = all.get(i);
             if (!p.isSpectator() && SpawnBudget.isTurn(time, p.getUUID().hashCode(), PERIOD)) {
                 players.add(p);
             }
-        }
-        if (players.isEmpty()) {
-            return;
         }
         Rules rules = Rules.of(level);
         double density = rules.get(Rule.SPAWN_DENSITY);

@@ -4,7 +4,6 @@ import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.entity.FlyingDinosaur;
 import com.terrassic.entity.parts.DinoPart;
 import com.terrassic.entity.parts.DinoParts;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.player.LocalPlayer;
@@ -61,10 +60,10 @@ public final class PartsShowcase {
         if (!"1".equals(System.getenv("TERRASSIC_PARTS_SHOWCASE"))) {
             return;
         }
-        ClientTickEvent.CLIENT_POST.register(PartsShowcase::tick);
+        com.terrassic.client.ClientTickHub.post(PartsShowcase::tick);
         // the model in motion is measured once a frame is drawn: the parts were placed for that frame before the
         // crosshair was aimed (mixin.client.PartFrameMixin) and GeckoLib has just drawn the bones
-        dev.architectury.event.events.client.ClientGuiEvent.RENDER_HUD.register((graphics, partialTick) -> {
+        com.terrassic.client.ClientTickHub.hud((graphics, partialTick) -> {
             Measuring m = measuring;
             Minecraft mc = Minecraft.getInstance();
             if (m != null && m.dino != null && !m.dino.isRemoved() && mc.level != null) {

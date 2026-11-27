@@ -4,7 +4,6 @@ import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.entity.HerbivoreDinosaur;
 import com.terrassic.entity.PredatorDinosaur;
 import com.terrassic.world.EcoSpawner;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -116,7 +115,7 @@ public final class Playtest {
         if (!"1".equals(System.getenv("TERRASSIC_PLAYTEST"))) {
             return;
         }
-        ClientTickEvent.CLIENT_POST.register(Playtest::tick);
+        com.terrassic.client.ClientTickHub.post(Playtest::tick);
         plan();
     }
 

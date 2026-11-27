@@ -5,6 +5,9 @@
   "compatibilityLevel": "JAVA_17",
   "mixins": [
     "PlayerMixin",
+    "TickHubMixin",
+    "ServerTickHubMixin",
+    "PlayerTickHubMixin",
     "NoiseGeneratorSettingsMixin",
     "MobMixin",
     "GoalSelectorMixin",
@@ -16,6 +19,7 @@
     "parts.AbstractArrowInvoker"
   ],
   "client": [
+    "client.ClientTickHubMixin",
     "client.InventoryKeyMixin",
     "client.TitleScreenMixin",
     "client.LevelLoadingScreenMixin",

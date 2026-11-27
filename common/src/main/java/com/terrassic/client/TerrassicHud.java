@@ -7,9 +7,7 @@ import com.terrassic.client.ui.TerrassicPalette;
 import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.research.GuideSpecies;
 import com.terrassic.research.Knowledge;
-import dev.architectury.event.events.client.ClientGuiEvent;
 import dev.architectury.event.events.client.ClientPlayerEvent;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -69,8 +67,8 @@ public final class TerrassicHud {
     }
 
     public static void init() {
-        ClientGuiEvent.RENDER_HUD.register(TerrassicHud::render);
-        ClientTickEvent.CLIENT_POST.register(TerrassicHud::tick);
+        com.terrassic.client.ClientTickHub.hud(TerrassicHud::render);
+        com.terrassic.client.ClientTickHub.post(TerrassicHud::tick);
         ClientPlayerEvent.CLIENT_PLAYER_JOIN.register(player -> {
             HudNotices.clear();
             levels = null;

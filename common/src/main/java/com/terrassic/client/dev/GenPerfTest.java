@@ -2,9 +2,7 @@ package com.terrassic.client.dev;
 
 import com.terrassic.entity.DinosaurEntity;
 import dev.architectury.event.EventResult;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.event.events.common.EntityEvent;
-import dev.architectury.event.events.common.TickEvent;
 import io.netty.channel.ChannelDuplexHandler;
 import io.netty.channel.ChannelHandlerContext;
 import jdk.jfr.Recording;
@@ -97,11 +95,13 @@ public final class GenPerfTest {
         if (!"1".equals(System.getenv("TERRASSIC_GENPERF"))) {
             return;
         }
-        ClientTickEvent.CLIENT_POST.register(GenPerfTest::tick);
-        // one listener more on each busy event, the same before and after: how many times each one fires
-        TickEvent.SERVER_LEVEL_POST.register(level -> count("TickEvent.SERVER_LEVEL_POST"));
-        TickEvent.SERVER_POST.register(server -> count("TickEvent.SERVER_POST"));
-        TickEvent.PLAYER_POST.register(player -> count("TickEvent.PLAYER_POST (" + (player.level().isClientSide ? "client" : "server") + ")"));
+        com.terrassic.client.ClientTickHub.post(GenPerfTest::tick);
+        // how many times each busy event fires: one listener more on each, so only with TERRASSIC_GENPERF_COUNT=1
+        // (1.11.2, "Architectury (1.11.2)": left out of the measured runs, it would add Architectury dispatch itself)
+        if (!"1".equals(System.getenv("TERRASSIC_GENPERF_COUNT"))) {
+            return;
+        }
+        com.terrassic.world.TickHub.probe = what -> count("TickHub." + what);
         EntityEvent.ADD.register((entity, level) -> {
             count("EntityEvent.ADD (" + (level.isClientSide ? "client" : "server") + (entity instanceof DinosaurEntity ? ", Terrassic animal" : "") + ")");
             return EventResult.pass();

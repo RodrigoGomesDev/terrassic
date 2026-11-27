@@ -2,7 +2,6 @@ package com.terrassic.client.dev;
 
 import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.registry.ModItems;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
@@ -70,7 +69,7 @@ public final class BehaviorTest {
         if (!"1".equals(System.getenv("TERRASSIC_BEHAVIOR_TEST"))) {
             return;
         }
-        ClientTickEvent.CLIENT_POST.register(BehaviorTest::tick);
+        com.terrassic.client.ClientTickHub.post(BehaviorTest::tick);
         DinosaurEntity.triggerLog = (dino, anim) -> {
             String sp = dino.speciesId();
             TRIGGERS.computeIfAbsent(sp, k -> new ConcurrentHashMap<>()).merge(anim, 1, Integer::sum);

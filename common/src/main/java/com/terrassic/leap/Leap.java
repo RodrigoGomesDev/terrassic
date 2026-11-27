@@ -3,7 +3,6 @@ package com.terrassic.leap;
 import com.terrassic.entity.DinosaurEntity;
 import dev.architectury.event.EventResult;
 import dev.architectury.event.events.common.InteractionEvent;
-import dev.architectury.event.events.common.TickEvent;
 import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.player.Player;
@@ -65,7 +64,7 @@ public final class Leap {
         LeapRegistry.register();
         LeapNetwork.init();
         LeapCommands.init();
-        TickEvent.SERVER_POST.register(Leap::tick);
+        // the tick is called by world/TickHub
         InteractionEvent.RIGHT_CLICK_BLOCK.register(Leap::clickAltar);
     }
 
@@ -150,7 +149,7 @@ public final class Leap {
         PENDING.add(new Pending(player.getUUID(), level.dimension(), pos, level.getGameTime() + FLASH_TICKS, unstable, riders));
     }
 
-    private static void tick(MinecraftServer server) {
+    public static void tick(MinecraftServer server) {
         if (PENDING.isEmpty()) {
             return;
         }

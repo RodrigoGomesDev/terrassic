@@ -64,7 +64,7 @@ public final class Terrassic {
         com.terrassic.network.LensNetwork.init(); // the Field Lens card (item/FieldLensItem)
         com.terrassic.network.DinoNetwork.init(); // v0.12: the dino screen and the mounted controls
         com.terrassic.network.TamedNetwork.init(); // 1.7: where the player's tamed dinos are ("My dinos", /terrassic dinos)
-        com.terrassic.entity.DinosaurEntity.registerEvents(); // v0.13.2: kill experience of tame animals, both loaders
+        com.terrassic.world.TickHub.init(); // 1.11.2: the mod's ticks and death listeners in one dispatcher (was 9 Architectury listeners)
         com.terrassic.item.WeaponDispensing.init(); // v1.1.4: dispensers shoot the mod's arrows and darts
         EcoSpawner.init(); // the living ecosystem around every player
         EnvExecutor.runInEnv(Env.CLIENT, () -> TerrassicClient::init);

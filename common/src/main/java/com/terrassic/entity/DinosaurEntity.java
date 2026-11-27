@@ -17,8 +17,6 @@ import com.terrassic.registry.ModItems;
 import com.terrassic.research.Objective;
 import com.terrassic.research.Research;
 import com.terrassic.entity.ai.AggressiveStanceGoal;
-import dev.architectury.event.EventResult;
-import dev.architectury.event.events.common.EntityEvent;
 import net.minecraft.advancements.CriteriaTriggers;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -3352,13 +3350,10 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
     /** Experience for every kill, from {@link KillXp} (v0.15.3: by the victim's size and level, no longer its whole
      *  health). Read from the death event, not awardKillScore: Forge gives a tame animal's kills to its owner (the
      *  wolf rule in LivingEntity.hurt), so the animal never heard of them. */
-    public static void registerEvents() {
-        EntityEvent.LIVING_DEATH.register((entity, source) -> {
-            if (source.getEntity() instanceof DinosaurEntity dino && dino != entity && !entity.level().isClientSide()) {
-                dino.gainXp(KillXp.of(entity));
-            }
-            return EventResult.pass();
-        });
+    public static void onAnyDeath(LivingEntity entity, net.minecraft.world.damagesource.DamageSource source) {
+        if (source.getEntity() instanceof DinosaurEntity dino && dino != entity && !entity.level().isClientSide()) {
+            dino.gainXp(KillXp.of(entity));
+        }
     }
 
     /** One point of experience every 20 blocks carried with the owner riding (8 before v0.15.3). */

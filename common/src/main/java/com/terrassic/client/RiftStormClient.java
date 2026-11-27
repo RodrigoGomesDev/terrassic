@@ -2,7 +2,6 @@ package com.terrassic.client;
 
 import com.terrassic.registry.ModSounds;
 import com.terrassic.world.RiftStorm;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.networking.NetworkManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -39,7 +38,7 @@ public final class RiftStormClient {
             boolean on = buf.readBoolean();
             context.queue(() -> active = on);
         });
-        ClientTickEvent.CLIENT_POST.register(RiftStormClient::tick);
+        com.terrassic.client.ClientTickHub.post(RiftStormClient::tick);
     }
 
     /** 0 (no storm) .. 1 (full storm), only in the overworld. */

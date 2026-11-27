@@ -61,6 +61,7 @@ def report(path, top=15):
     ours_inner = {g: collections.Counter() for g in on}
     ours_outer = {g: collections.Counter() for g in on}
     vanilla_leaf = {g: collections.Counter() for g in on}
+    dispatch = collections.Counter()     # Architectury on the stack with none of our frames above it: the dispatch itself
     for thread, frames in samples(path):
         g = group(thread or "")
         if g is None:
@@ -91,6 +92,8 @@ def report(path, top=15):
             above = [k for k in range(last) if srcs[k] == "terrassic"]
             called = short(*frames[above[-1]]) if above else "(sem Terrassic acima) " + short(*frames[0])
             arch_calls[g][called] += 1
+            if not above:
+                dispatch[g] += 1
     print(f"# {os.path.basename(path)}")
     for g in on:
         n = tot[g]
@@ -99,6 +102,8 @@ def report(path, top=15):
         print(f"\n== {g}: {n} amostras")
         print("  na pilha: " + ", ".join(f"{s} {100.0 * k / n:.1f}%" for s, k in on[g].most_common()))
         print("  próprio:  " + ", ".join(f"{s} {100.0 * k / n:.1f}%" for s, k in own[g].most_common()))
+        print(f"  Architectury: despacho {100.0 * dispatch[g] / n:.2f}%, ouvintes nossos "
+              f"{100.0 * (on[g]['architectury'] - dispatch[g]) / n:.2f}%")
         for title, c in (("Architectury chamado por", arch_callers[g]), ("Architectury roda (nosso quadro mais externo acima dele)", arch_calls[g]),
                          ("Terrassic: quadro mais externo", ours_outer[g]), ("Terrassic: quadro mais interno", ours_inner[g]),
                          ("Terrassic: folha (vanilla chamado por nós)", vanilla_leaf[g])):
