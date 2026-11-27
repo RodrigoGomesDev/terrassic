@@ -112,17 +112,19 @@ def _value(frame):
 
 
 def _channel(channel, t):
-    """A bone channel (rotation or position) at time t, linear between its keyframes."""
-    if not isinstance(channel, dict):
-        return _value(channel)
-    keys = sorted((float(k), _value(v)) for k, v in channel.items())
-    if t <= keys[0][0]:
-        return keys[0][1]
-    for (t0, v0), (t1, v1) in zip(keys, keys[1:]):
-        if t0 <= t <= t1:
-            f = 0.0 if t1 == t0 else (t - t0) / (t1 - t0)
-            return [a + (b - a) * f for a, b in zip(v0, v1)]
-    return keys[-1][1]
+    """A bone channel (rotation or position) at time t, as GeckoLib plays it (tools/modelgen/gecko_anim.py)."""
+    return _gecko().sample(channel, t)
+
+
+def _gecko():
+    import importlib.util
+    mod = _gecko.__dict__.get("mod")
+    if mod is None:
+        spec = importlib.util.spec_from_file_location("gecko_anim", os.path.join(ROOT, "tools", "modelgen", "gecko_anim.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _gecko.mod = mod
+    return mod
 
 
 def poses(species, swimmer=False, wanted=None):
@@ -140,7 +142,9 @@ def poses(species, swimmer=False, wanted=None):
         if name.split(".")[-1] not in wanted:
             continue
         bones = anim.get("bones", {})
-        times = sorted({float(k) for ch in bones.values() for c in ch.values() if isinstance(c, dict) for k in c})
+        # the tick grid the rigs are baked on (the file may keep fewer keys: tools/modelgen/anim_thin.py)
+        end = max((float(k) for ch in bones.values() for c in ch.values() if isinstance(c, dict) for k in c), default=0.0)
+        times = [round(i * 0.05, 4) for i in range(int(round(end / 0.05)) + 1)]
         if len(times) > POSE_SAMPLES:
             times = [times[round(i * (len(times) - 1) / (POSE_SAMPLES - 1))] for i in range(POSE_SAMPLES)]
         for t in times or [0.0]:

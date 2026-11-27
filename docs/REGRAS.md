@@ -25,6 +25,7 @@ Regras sim/não aparecem como botão Sim/Não.
 | Convivência | Selvagens caçam jogadores | Sim | Não = só revidam no jogador que bateu por último (5 s); o Tirano da Fenda sempre luta |
 | Convivência | Poupar bichos dos jogadores | Não | Sim = não atacam animais com dono nem com etiqueta de nome |
 | Convivência | Área segura no spawn | 0 | Raio (blocos) em volta do spawn do mundo sem dinos selvagens novos |
+| Convivência | IA leve longe dos jogadores | Sim | 1.11.2 (`entity/ai/FarAi`, `docs/DESEMPENHO_1_11.md`): a mais de 64 blocos de todo jogador, o bicho escolhe o que fazer 1 vez em 4 (a cada 8 ticks); o que já faz segue igual. Não = sempre no ritmo normal. **Aguarda aprovação do Rodrigo** |
 
 ## Onde fica
 

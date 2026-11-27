@@ -44,6 +44,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
@@ -324,8 +326,15 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
         if (!level.isClientSide()) {
             // registered here and not in each registerGoals, so every species (generated or by hand) has it
             this.targetSelector.addGoal(4, new AggressiveStanceGoal(this));
+            // 1.11.2: the lighter AI far from every player (entity/ai/FarAi, rule far_ai_lod)
+            ((com.terrassic.entity.ai.FarAi.Holder) this.goalSelector).terrassic$setFarAi(this);
+            ((com.terrassic.entity.ai.FarAi.Holder) this.targetSelector).terrassic$setFarAi(this);
         }
     }
+
+    /** entity/ai/FarAi: when the distance to the players was last looked at, and whether they were all far. */
+    public long farAiCheckedAt = Long.MIN_VALUE / 2;
+    public boolean farAi;
 
     // ------------------------------------------------------------------ big walkers (v0.11)
     //
@@ -1373,9 +1382,17 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
         if (action == null || action.getCurrentAnimation() == null || action.hasAnimationFinished()) {
             return false;
         }
+        // 1.11.2: asked every frame near the camera (the hit parts' layout); the answer kept per animation name
         String name = action.getCurrentAnimation().animation().name();
-        return HEAD_DOWN.contains(name.substring(name.lastIndexOf('.') + 1));
+        if (name != this.headDownName) {
+            this.headDownName = name;
+            this.headDownAnswer = HEAD_DOWN.contains(name.substring(name.lastIndexOf('.') + 1));
+        }
+        return this.headDownAnswer;
     }
+
+    private String headDownName;
+    private boolean headDownAnswer;
 
     /** Development only (client/dev/BehaviorTest): told of every one-shot animation a creature triggers; null in play. */
     public static volatile java.util.function.BiConsumer<DinosaurEntity, String> triggerLog;
@@ -1446,7 +1463,37 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
             this.partsRegistered = true;
             ((PartOwners) this.level()).terrassic$addPartOwner(this);
         }
+        if (!this.level().isClientSide() && !(this instanceof FlyingDinosaur) && this.samePose()) {
+            return;   // 1.11.2: nothing the parts follow has changed since the last two ticks: they are where they were
+        }
         this.placeParts(1.0F);
+    }
+
+    /** What the parts' places were last worked out from on the server (position, turns, layout, size). */
+    private final double[] partsPose = new double[9];
+    private int partsPoseSame;
+
+    /** Whether the pose is the one of the last placements (twice: the parts' "old" positions caught up as well). */
+    private boolean samePose() {
+        double[] p = this.partsPose;
+        double layout = this.isKnockedOut() || this.isSleeping() || this.isInSittingPose() ? 0.0D : this.isHeadDown() ? 1.0D : 2.0D;
+        double dead = this.deathTime;
+        if (p[0] == this.getX() && p[1] == this.getY() && p[2] == this.getZ() && p[3] == this.yBodyRot && p[4] == this.yHeadRot
+                && p[5] == this.getXRot() && p[6] == layout && p[7] == this.getScale() && p[8] == dead
+                && this.yBodyRotO == this.yBodyRot && this.yHeadRotO == this.yHeadRot && this.xRotO == this.getXRot()) {
+            return ++this.partsPoseSame > 2;
+        }
+        p[0] = this.getX();
+        p[1] = this.getY();
+        p[2] = this.getZ();
+        p[3] = this.yBodyRot;
+        p[4] = this.yHeadRot;
+        p[5] = this.getXRot();
+        p[6] = layout;
+        p[7] = this.getScale();
+        p[8] = dead;
+        this.partsPoseSame = 0;
+        return false;
     }
 
     /** Puts the parts where the model is drawn at this point between two ticks (1 = the tick itself; the client calls
@@ -2230,6 +2277,12 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
                 && this.isAlive() && this.getHealth() < this.getMaxHealth() * (this.territorial ? 0.5F : 0.3F)) {
             this.submitTo(rival);
         }
+    }
+
+    /** 1.11.2: the winner of a duel leaves this beaten rival alone for two minutes (as {@link #submitTo} does). */
+    public void spareBeaten(LivingEntity beaten) {
+        this.sparedBeaten = beaten.getUUID();
+        this.sparedBeatenUntil = this.tickCount + 2400;
     }
 
     /** Beaten: it drops the head and tail, turns away and runs; the winner lets it go and roars. */
@@ -4558,6 +4611,9 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
     /** The rider drives; on a platform only the owner does, wherever they sit (nobody aboard = the animal walks itself). */
     @Override
     public LivingEntity getControllingPassenger() {
+        if (!this.isVehicle()) {
+            return null;   // 1.11.2: asked several times a tick; with nobody on its back, no synced data is read
+        }
         if (this.isSaddled()) {
             for (Entity e : this.getPassengers()) {
                 if (e instanceof Player player && (!this.isPlatform() || this.isOwnedBy(player))) {
@@ -4665,6 +4721,37 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
             return false;
         }
         return true;
+    }
+
+    /**
+     * 1.11.2 (docs/DESEMPENHO_1_11.md, "Pacote de otimização 1.11.2: servidor"), the same rule as the skipped movement:
+     * between the full checks (one tick in {@link #STILL_CHECK}), an animal that stood still on dry ground last tick
+     * does not scan the blocks of its body for water and lava (twice a tick, every block its box touches: 80 and more
+     * for a big one) nor its eyes for a wall. Water flowing in or a block put into its head is seen at the next full
+     * check, half a second at most, as fire, cactus and plates already are; anything that moves it wakes it first.
+     */
+    private boolean stillBetweenChecks() {
+        return STILL_PHYSICS && this.stillTicks >= STILL_AFTER && (this.tickCount + this.getId()) % STILL_CHECK != 0
+                && !this.level().isClientSide() && !this.wasTouchingWater && this.hurtTime == 0;
+    }
+
+    private boolean stillInWall;
+
+    @Override
+    public boolean updateFluidHeightAndDoFluidPushing(TagKey<Fluid> fluid, double push) {
+        if (this.stillBetweenChecks()) {
+            return false;   // it was in none when it stopped, and nothing has moved it since
+        }
+        return super.updateFluidHeightAndDoFluidPushing(fluid, push);
+    }
+
+    @Override
+    public boolean isInWall() {
+        if (this.stillBetweenChecks()) {
+            return this.stillInWall;
+        }
+        this.stillInWall = super.isInWall();
+        return this.stillInWall;
     }
 
     @Override

@@ -218,18 +218,35 @@ public final class BehaviorTest {
                 REPORT.add("");
                 REPORT.add("== The weak first (1.9.5)");
                 clear(mc, x0, 30);
-                command(mc, "kill @e[type=!player,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..80]");
+                // 1.11.2: sent into the void, not killed: a killed animal leaves a carcass, and a T. rex with meat in sight
+                // does not hunt (Tyrannosaurine.canHunt), so the leftovers of an earlier run made the target "none"
+                command(mc, "tp @e[type=!player,type=!terrassic:carcass,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..80] ~ -250 ~");
+                command(mc, "kill @e[type=terrassic:carcass,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..80]");
                 command(mc, "time set 1000");
                 summon(mc, "tyrannosaurus", x0, Y, 0.5D, rex, "Hunger:30,Rotation:[0f,0f]");
                 for (int i = 0; i < 3; i++) {
                     summon(mc, "edmontosaurus", x0 - 8 + i * 8, Y, 18.5D, id(), "NoAI:1b");
                 }
                 summon(mc, "edmontosaurus", x0 + 4, Y, 18.5D, calf, "NoAI:1b,Age:-24000");
-                return 200;
+                // 1.11.2: the player watches from above; left behind at the last arena (1200 blocks off), the far AI
+                // (FarAi, rule far_ai_lod) looked for prey four times less often and the calf was missed ~1 run in 3
+                look(mc.player, new Vec3(x0, Y + 30.0D, 9.0D), new Vec3(x0, Y, 9.0D));
+                return 1;
             });
+            // 1.11.2: the first target it picks (watched every tick for 10 s). At full pace, with the player near, it often
+            // caught and killed the calf before the 10 s were up, and the target read at the end was "none".
+            net.minecraft.world.entity.LivingEntity[] first = new net.minecraft.world.entity.LivingEntity[1];
+            for (int k = 0; k < 200; k++) {
+                STEPS.add(mc -> {
+                    DinosaurEntity r = server(mc, rex);
+                    if (first[0] == null && r != null && r.getTarget() != null) {
+                        first[0] = r.getTarget();
+                    }
+                    return 1;
+                });
+            }
             STEPS.add(mc -> {
-                DinosaurEntity r = server(mc, rex);
-                net.minecraft.world.entity.LivingEntity t = r == null ? null : r.getTarget();
+                net.minecraft.world.entity.LivingEntity t = first[0];
                 REPORT.add("  hungry T. rex facing 3 adult Edmontosaurus and a calf: its target is "
                         + (t == null ? "none" : t.getUUID().equals(calf) ? "THE CALF" : t.getType().toShortString() + (t.isBaby() ? " (baby)" : " (adult)")));
                 return 1;
@@ -237,10 +254,14 @@ public final class BehaviorTest {
             UUID rex2 = id();
             STEPS.add(mc -> {
                 clear(mc, x0, 40);
-                command(mc, "kill @e[type=!player,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..90]");
+                // 1.11.2: sent into the void, not killed: a killed animal leaves a carcass, and a T. rex with meat in sight
+                // does not hunt (Tyrannosaurine.canHunt), so the leftovers of an earlier run made the target "none"
+                command(mc, "tp @e[type=!player,type=!terrassic:carcass,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..90] ~ -250 ~");
+                command(mc, "kill @e[type=terrassic:carcass,x=" + (int) x0 + ",y=" + (int) Y + ",z=0,distance=..90]");
                 summon(mc, "tyrannosaurus", x0, Y, 0.5D, rex2, "Hunger:30,Rotation:[0f,0f]");
                 summon(mc, "argentinosaurus", x0, Y, 16.5D, id(), "NoAI:1b");
                 summon(mc, "edmontosaurus", x0, Y, -26.5D, id(), "NoAI:1b");
+                look(mc.player, new Vec3(x0, Y + 30.0D, -5.0D), new Vec3(x0, Y, -5.0D));
                 return 300;
             });
             STEPS.add(mc -> {

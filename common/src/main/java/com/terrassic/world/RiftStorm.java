@@ -100,7 +100,9 @@ public final class RiftStorm {
         Data d = Data.get(level.getServer());
         long time = level.getGameTime();
         if (!d.active) {
-            if (time % 100 == 0) {
+            // 1.11.2: only in a world that has had a storm (lastEnd is set when one ends); otherwise there is nobody
+            // to send back, and the look at every entity of the level every 5 s is spared
+            if (time % 100 == 0 && d.lastEnd != -1000000L) {
                 sendBack(level, false);  // stragglers loaded after the last storm ended
             }
             // one roll per in-game day, at or after dusk (also works after /time set or with the daylight cycle off)

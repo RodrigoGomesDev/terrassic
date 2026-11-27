@@ -84,6 +84,7 @@ public abstract class Thescelosaurine extends HerbivoreDinosaur {
     private int hideTicks;
     private int calmFor;
     private int zig;
+    private int lastLeg;
     private Vec3 cover;
     private int wariness;            // cooldown after hiding before it freezes at the same thing again
     private int sniffCooldown = 200;
@@ -406,7 +407,10 @@ public abstract class Thescelosaurine extends HerbivoreDinosaur {
                 this.hide(there);
                 return;
             }
-            if (this.tickCount % 12 == 0 || this.getNavigation().isDone()) {
+            // 1.11.2: a leg that ended short (or found no path) is redrawn after 4 ticks, not on every tick: each try
+            // swaps the zigzag side, so the search was never the same and nothing could be reused
+            if (this.tickCount % 12 == 0 || this.getNavigation().isDone() && this.tickCount - this.lastLeg >= 4) {
+                this.lastLeg = this.tickCount;
                 this.boltLeg();
             }
             return;
@@ -592,6 +596,12 @@ public abstract class Thescelosaurine extends HerbivoreDinosaur {
         return true;
     }
 
+    /** Whether its path is already going to this block (its end within 2 blocks of it). */
+    private boolean headingTo(BlockPos to) {
+        net.minecraft.world.level.pathfinder.Path p = this.getNavigation().getPath();
+        return p != null && !p.isDone() && p.getTarget().closerThan(to, 2.0D);
+    }
+
     private void nightStep() {
         if (this.burrow == null || this.isTame() || this.isBaby() || this.wary() != CALM || this.digAt != null) {
             return;
@@ -600,7 +610,10 @@ public abstract class Thescelosaurine extends HerbivoreDinosaur {
         double d = this.burrow.distToCenterSqr(this.position());
         // "there" is the same 2 blocks as isSleepTime: aiming for 1.5 left one at the mouth of a tight hole walking on
         // the spot for 22 s (the playtest of 20/11: the burrow centre 1.6 blocks off, never closer)
-        if (night && !this.isSleeping() && d > 2.0D * 2.0D && d < 48.0D * 48.0D && this.tickCount % 20 == 0) {
+        // 1.11.2: a new search each second only when it is not already on its way there (a 48-block search a second
+        // for every one of them, measured on the server); on the way, a fresh one every 5 s as before the walk goes on
+        if (night && !this.isSleeping() && d > 2.0D * 2.0D && d < 48.0D * 48.0D && this.tickCount % 20 == 0
+                && (this.tickCount % 100 == 0 || !this.headingTo(this.burrow))) {
             this.getNavigation().moveTo(this.burrow.getX() + 0.5D, this.burrow.getY(), this.burrow.getZ() + 0.5D, 1.0D);
         }
         boolean in = this.isSleeping() && d < 2.0D * 2.0D;

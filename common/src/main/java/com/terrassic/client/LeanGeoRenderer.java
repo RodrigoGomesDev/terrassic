@@ -167,8 +167,91 @@ public abstract class LeanGeoRenderer<T extends Entity & GeoAnimatable> extends 
         if (lean && bone.isHidden() && bone.isHidingChildren() && !bone.isTrackingMatrices()) {
             return;    // nothing of it or under it is drawn (GeckoLib would still walk it and turn the stack)
         }
-        super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight,
-                packedOverlay, colour);
+        if (!lean || bone.isTrackingMatrices() || !uniform(bone)) {
+            super.renderRecursively(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight,
+                    packedOverlay, colour);
+            return;
+        }
+        // 1.11.2: GeckoLib's own steps (GeoEntityRenderer.renderRecursively, RenderUtils.prepMatrixForBone), in the same
+        // order and with the same operations, on the stack's top in place: pushPose made a new Pose (a Matrix4f and a
+        // Matrix3f) per bone and Axis.XP/YP/ZP a new Quaternionf per turned axis, every frame (~45 MB/s in the scene of
+        // 130 animals). The top is put back from a copy at the end, as popPose would. GeckoLib 4.9 turns with one
+        // quaternion (RenderUtil.optionalRotateZYX) and refreshes a finished buffer first (checkAndRefreshBuffer); both
+        // are done the same way here. A bone scaled unevenly goes through GeckoLib: PoseStack.scale then clears the
+        // pose's trustedNormals, which a copy of the two matrices cannot put back.
+        PoseStack.Pose last = poseStack.last();
+        int d = this.depth++;
+        if (d >= this.savedPose.length) {
+            int n = Math.max(16, d * 2);
+            Matrix4f[] sp = java.util.Arrays.copyOf(this.savedPose, n);
+            Matrix3f[] sn = java.util.Arrays.copyOf(this.savedNormal, n);
+            for (int i = this.savedPose.length; i < n; i++) {
+                sp[i] = new Matrix4f();
+                sn[i] = new Matrix3f();
+            }
+            this.savedPose = sp;
+            this.savedNormal = sn;
+        }
+        this.savedPose[d].set(last.pose());
+        this.savedNormal[d].set(last.normal());
+        try {
+            poseStack.translate(-bone.getPosX() / 16f, bone.getPosY() / 16f, bone.getPosZ() / 16f);
+            poseStack.translate(bone.getPivotX() / 16f, bone.getPivotY() / 16f, bone.getPivotZ() / 16f);
+            float rz = bone.getRotZ(), ry = bone.getRotY(), rx = bone.getRotX();
+            if (rz != 0 || ry != 0 || rx != 0) {
+                if (rx == 0 && ry == 0) {
+                    this.turn.rotationZ(rz);
+                } else if (rx == 0 && rz == 0) {
+                    this.turn.rotationY(ry);
+                } else if (ry == 0 && rz == 0) {
+                    this.turn.rotationX(rx);
+                } else {
+                    this.turn.rotationZYX(rz, ry, rx);
+                }
+                this.turn(last, this.turn);
+            }
+            poseStack.scale(bone.getScaleX(), bone.getScaleY(), bone.getScaleZ());
+            poseStack.translate(-bone.getPivotX() / 16f, -bone.getPivotY() / 16f, -bone.getPivotZ() / 16f);
+            buffer = this.checkAndRefreshBuffer(isReRender, buffer, bufferSource, renderType);
+            this.renderCubesOfBone(poseStack, bone, buffer, packedLight, packedOverlay, colour);
+            if (!isReRender) {
+                this.applyRenderLayersForBone(poseStack, animatable, bone, renderType, bufferSource, buffer, partialTick, packedLight, packedOverlay);
+            }
+            this.renderChildBones(poseStack, animatable, bone, renderType, bufferSource, buffer, isReRender, partialTick, packedLight,
+                    packedOverlay, colour);
+        } finally {
+            last.pose().set(this.savedPose[d]);
+            last.normal().set(this.savedNormal[d]);
+            this.depth--;
+        }
+    }
+
+    /** PoseStack.scale leaves the normals trusted only for an even scale. */
+    private static boolean uniform(GeoBone bone) {
+        float x = Math.abs(bone.getScaleX());
+        return x == Math.abs(bone.getScaleY()) && x == Math.abs(bone.getScaleZ());
+    }
+
+    /** PoseStack.mulPose, without the new Quaternionf. */
+    private void turn(PoseStack.Pose last, Quaternionf q) {
+        last.pose().rotate(q);
+        last.normal().rotate(q);
+    }
+
+    // the stack tops saved by renderRecursively, one per depth (render thread only)
+    private Matrix4f[] savedPose = new Matrix4f[0];
+    private Matrix3f[] savedNormal = new Matrix3f[0];
+    private int depth;
+    private final Quaternionf turn = new Quaternionf();
+
+    /** A subclass leaves a cube out (DinosaurRenderer: too small to cover half a pixel, past "lod_near"). */
+    protected boolean skipCube(GeoCube cube) {
+        return false;
+    }
+
+    /** Cubes go through this renderer's own writer (and {@link #skipCube}) for the animal being drawn. */
+    protected boolean leanActive() {
+        return lean && this.current != null;
     }
 
     @Override
@@ -185,6 +268,9 @@ public abstract class LeanGeoRenderer<T extends Entity & GeoAnimatable> extends 
         boolean haveEye = false;
         float ex = 0, ey = 0, ez = 0;
         for (GeoCube cube : bone.getCubes()) {
+            if (this.skipCube(cube)) {
+                continue;
+            }
             CubePrep p = this.current.cube(cube);
             if (p.local == null) {
                 if (this.cull && p.closed && !haveEye) {

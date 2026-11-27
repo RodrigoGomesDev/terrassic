@@ -122,9 +122,44 @@ def report(path):
     return {t: (tot[t], mod[t], own[t], dict(buckets[t])) for t in BUCKETS}
 
 
+def calls(path, thread="Server thread", top=30):
+    """--calls: for the server thread, each of our methods with its inclusive share (on the stack anywhere), and our
+    innermost frame with the two vanilla frames it called (where the time below our code goes)."""
+    tot = 0
+    incl = collections.Counter()
+    below = collections.Counter()
+    for t, frames in samples(path):
+        if t != thread:
+            continue
+        tot += 1
+        names = [c.rsplit(".", 1)[-1] + "." + m for c, m in frames]
+        seen = set()
+        for (c, m), n in zip(frames, names):
+            if ours(c, m) and n not in seen:
+                seen.add(n)
+                incl[n] += 1
+        idx = [i for i, (c, m) in enumerate(frames) if ours(c, m)]
+        if idx:
+            i = idx[0]
+            callee = " > ".join(names[max(0, i - 2):i][::-1]) or "(próprio)"
+            below[names[i] + " > " + callee] += 1
+    print(f"# {os.path.basename(path)} {thread}: {tot} amostras")
+    print("  inclusivo por método nosso:")
+    for n, k in incl.most_common(top):
+        print(f"    {100.0 * k / max(1, tot):5.1f}%  {n}")
+    print("  nosso quadro mais interno > o que ele chamou:")
+    for n, k in below.most_common(top):
+        print(f"    {100.0 * k / max(1, tot):5.1f}%  {n}")
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2:
         sys.exit(__doc__)
     for f in sys.argv[1:]:
-        report(f)
+        if f == "--calls":
+            continue
+        if "--calls" in sys.argv:
+            calls(f)
+        else:
+            report(f)
         print()

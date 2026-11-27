@@ -54,6 +54,15 @@ import java.util.Map;
  * busy time of the server thread and of the render thread had a Terrassic frame on the stack (the same attribution a
  * sampling profiler such as Spark makes for "a mod"), the mean tick time and frame rate, and where inside the mod the
  * samples fall. Writes perf/terrassic_perf_&lt;label&gt;.txt and .jfr in the game directory, then closes the game.
+ *
+ * <p>1.11.2 ("Pacote de otimização 1.11.2: cliente"): every window also gives frames, render-thread CPU and wall time
+ * per frame and the bytes allocated per second (render thread, server thread, all threads; exact counts from the JVM,
+ * not samples). TERRASSIC_PERF_SCENE: {@code dense} (the grid above), {@code spread} (the same animals in a wide cone in
+ * front of the camera, 10 to 130 blocks away: where the LOD works) or {@code mounted} (the grid, the player riding a
+ * tamed T. rex that walks in circles inside the herd). TERRASSIC_PERF_SCREENS=1 then measures 10 s each of the HUD, the
+ * Field Notebook, the Pocket Guide and "My dinos" over the same scene. TERRASSIC_PERF_RELOAD=1 first measures, on the
+ * title screen, the time from the JVM start, two resource reloads (F3+T) and the heap in use after a GC.
+ * TERRASSIC_PERF_SPARK=1 (with -Pspark) runs spark's profiler over the main window and saves its file.
  */
 public final class PerfTest {
     private interface Step {
@@ -86,6 +95,71 @@ public final class PerfTest {
     private static int cz;
     private static int gy;
 
+    // 1.11.2: exact per-window figures (frames, CPU, wall time, allocated bytes)
+    private static final String SCENE = env("TERRASSIC_PERF_SCENE", "dense");
+    private static long[] win;
+    private static java.util.concurrent.CompletableFuture<Void> reloading;
+    private static int reloads;
+    private static long reloadStart;
+
+    private static long[] snapshot(Minecraft mc) {
+        com.sun.management.ThreadMXBean mx = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        long render = Thread.currentThread().getId();
+        long server = mc.getSingleplayerServer() == null ? -1 : mc.getSingleplayerServer().getRunningThread().getId();
+        return new long[]{FrameCount.frames, System.nanoTime(), mx.getThreadCpuTime(render), mx.getThreadAllocatedBytes(render),
+                server < 0 ? 0 : mx.getThreadAllocatedBytes(server), allThreads(mx)};
+    }
+
+    /** Bytes allocated by the live threads (a thread that ended in the window is missed: few, short ones). */
+    private static long allThreads(com.sun.management.ThreadMXBean mx) {
+        long sum = 0;
+        for (long b : mx.getThreadAllocatedBytes(mx.getAllThreadIds())) {
+            sum += Math.max(0, b);
+        }
+        return sum;
+    }
+
+    /** "label: N frames, fps, render ms CPU and wall per frame, MB/s allocated (render, server, all)" since {@code from}. */
+    private static String window(Minecraft mc, String label, long[] from) {
+        long[] to = snapshot(mc);
+        double f = Math.max(1, to[0] - from[0]);
+        double s = (to[1] - from[1]) / 1.0E9D;
+        return String.format(Locale.ROOT, "window %s: %.0f frames in %.1f s = %.1f fps; render thread %.2f ms CPU, %.2f ms wall per frame; "
+                        + "allocated %.1f MB/s render, %.1f MB/s server, %.1f MB/s all threads",
+                label, f, s, f / s, (to[2] - from[2]) / 1.0E6D / f, (to[1] - from[1]) / 1.0E6D / f,
+                (to[3] - from[3]) / s / 1.0E6D, (to[4] - from[4]) / s / 1.0E6D, (to[5] - from[5]) / s / 1.0E6D);
+    }
+
+    private static String heap() {
+        System.gc();
+        System.gc();
+        java.lang.management.MemoryUsage u = java.lang.management.ManagementFactory.getMemoryMXBean().getHeapMemoryUsage();
+        return String.format(Locale.ROOT, "heap in use after GC: %.1f MB (committed %.1f MB)", u.getUsed() / 1.0E6D, u.getCommitted() / 1.0E6D);
+    }
+
+    /** On the title screen: two resource reloads timed, then the heap; false until done. */
+    private static boolean reloadDone(Minecraft mc) {
+        if (!"1".equals(env("TERRASSIC_PERF_RELOAD", "0")) || reloads >= 2) {
+            return true;
+        }
+        if (reloading == null) {
+            if (reloads == 0) {
+                REPORT.add(String.format(Locale.ROOT, "title screen %.1f s after the JVM started; %s",
+                        java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime() / 1000.0D, heap()));
+            }
+            reloadStart = System.nanoTime();
+            reloading = mc.reloadResourcePacks();
+            return false;
+        }
+        if (reloading.isDone() && mc.getOverlay() == null) {
+            REPORT.add(String.format(Locale.ROOT, "resource reload %d (F3+T): %.2f s; %s", reloads + 1,
+                    (System.nanoTime() - reloadStart) / 1.0E9D, heap()));
+            reloading = null;
+            reloads++;
+        }
+        return false;
+    }
+
     private PerfTest() {
     }
 
@@ -103,7 +177,7 @@ public final class PerfTest {
 
     private static void tick(Minecraft mc) {
         if (!started) {
-            if (mc.screen instanceof TitleScreen && mc.getOverlay() == null && ++titleTicks > 40) {
+            if (mc.screen instanceof TitleScreen && mc.getOverlay() == null && ++titleTicks > 40 && reloadDone(mc)) {
                 started = true;
                 makeWorld(mc);
             }
@@ -111,6 +185,10 @@ public final class PerfTest {
         }
         if (measuring) {
             measuredTicks++;
+            if ("mounted".equals(SCENE) && mc.player != null && mc.player.getVehicle() != null) {
+                mc.options.keyUp.setDown(true);     // the mount walks in circles inside the herd
+                mc.player.setYRot(mc.player.getYRot() + 2.5F);
+            }
             alternate(mc);
             if (measuredTicks % 20 == 0) {
                 FPS.add(mc.getFps());
@@ -206,14 +284,14 @@ public final class PerfTest {
         String name = "perf_" + seed;
         deleteTree(new File(mc.gameDirectory, "saves/" + name));
         GameRules rules = new GameRules();
-        rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
+        rules.getRule(GameRules.RULE_DAYLIGHT).set("world".equals(scene()), null);
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, null);
         LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.NORMAL, true, rules,
                 WorldDataConfiguration.DEFAULT);
         ResourceKey<WorldPreset> preset = ResourceKey.create(Registries.WORLD_PRESET, ResourceLocation.fromNamespaceAndPath("terrassic", "terrassic"));
         mc.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(seed, true, false),
                 access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(preset).value().createWorldDimensions(), mc.screen);
-        REPORT.add("Terrassic performance: every active species in one place, fresh Terrassic world, seed " + seed);
+        REPORT.add("Terrassic performance, scene " + scene() + ", fresh Terrassic world, seed " + seed);
     }
 
     private static void deleteTree(File f) {
@@ -224,6 +302,12 @@ public final class PerfTest {
             }
         }
         f.delete();
+    }
+
+    /** Spark's commands from the server console (op level 4, its answers in the log), not from the player. */
+    static void serverCommand(Minecraft mc, String c) {
+        MinecraftServer server = mc.getSingleplayerServer();
+        server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), c));
     }
 
     private static void command(Minecraft mc, String c) {
@@ -254,11 +338,25 @@ public final class PerfTest {
                 return -1;
             }
             gy = lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz + 20);
+            if ("world".equals(scene())) {
+                command(mc, String.format(Locale.ROOT, "tp @s %d %d %d", cx, gy + 12, cz + 20));
+                command(mc, "time set " + env("TERRASSIC_PERF_TIME", "9000"));
+                REPORT.add(String.format(Locale.ROOT, "place %d %d %d (%s)", cx, gy, cz + 20,
+                        lv.getBiome(new BlockPos(cx, gy, cz + 20)).unwrapKey().map(k -> k.location().getPath()).orElse("?")));
+                return settle * 20;
+            }
             // a clearing for the herd (trees cut, ground levelled) and a pool for the swimmers beside it
-            command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air", cx - 20, gy, cz + 4, cx + 20, gy + 30, cz + 44));
+            // two halves: one fill takes at most 32768 blocks
+            command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air", cx - 20, gy, cz + 4, cx + 20, gy + 15, cz + 44));
+            command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air", cx - 20, gy + 16, cz + 4, cx + 20, gy + 30, cz + 44));
             command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d grass_block", cx - 20, gy - 1, cz + 4, cx + 20, gy - 1, cz + 44));
             command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d water", cx + 8, gy - 4, cz + 30, cx + 20, gy - 1, cz + 44));
-            command(mc, String.format(Locale.ROOT, "tp @s %d %d %d facing %d %d %d", cx, gy + 10, cz - 4, cx, gy, cz + 24));
+            if ("spread".equals(SCENE)) {
+                mc.options.renderDistance().set(Math.max(12, mc.options.renderDistance().get()));
+                command(mc, String.format(Locale.ROOT, "tp @s %d %d %d facing %d %d %d", cx, gy + 14, cz - 8, cx, gy, cz + 70));
+            } else {
+                command(mc, String.format(Locale.ROOT, "tp @s %d %d %d facing %d %d %d", cx, gy + 10, cz - 4, cx, gy, cz + 24));
+            }
             BlockPos at = new BlockPos(cx, gy, cz + 20);
             REPORT.add(String.format(Locale.ROOT, "place %d %d %d (%s)", cx, gy, cz + 20,
                     lv.getBiome(at).unwrapKey().map(k -> k.location().getPath()).orElse("?")));
@@ -273,7 +371,7 @@ public final class PerfTest {
                 if (!"terrassic".equals(key.getNamespace()) || !Eras.active(key.getPath())) {
                     continue;
                 }
-                Entity probe = type.create(lv);
+                Entity probe = type.create(mc.level);   // the client level: the server one's random is the server thread's
                 if (!(probe instanceof DinosaurEntity)) {
                     continue;
                 }
@@ -281,13 +379,67 @@ public final class PerfTest {
                         .add(key.toString());
                 probe.discard();
             }
+            if ("world".equals(scene())) {
+                REPORT.add("living world: nothing summoned, the ecosystem fills it");
+                return warmup * 20;
+            }
+            if ("tamed".equals(scene())) {
+                // only the tamed ones: no ecosystem around the pen, the wild ones that came already taken away
+                command(mc, "gamerule doMobSpawning false");
+                command(mc, "kill @e[type=!player]");
+                tamedPen(mc, land);
+                return warmup * 20;
+            }
             int n = 0;
-            for (String id : land) {
-                for (int c = 0; c < count; c++, n++) {
-                    int x = cx - 18 + (n % 12) * 3;
-                    int z = cz + 6 + (n / 12) * 4;
-                    command(mc, String.format(Locale.ROOT, "summon %s %d %d %d", id, x, gy, z));
+            if ("spread".equals(SCENE)) {
+                // a wide cone in front of the camera, 10 to 130 blocks away, on the ground wherever it is
+                int total = land.size() * count;
+                List<int[]> at = new ArrayList<>();
+                List<String> ids = new ArrayList<>();
+                java.util.Random r = new java.util.Random(20261126L);
+                for (String id : land) {
+                    for (int c = 0; c < count; c++, n++) {
+                        double dist = 10.0D + 120.0D * (n + 0.5D) / total;
+                        double ang = Math.toRadians(-45.0D + 90.0D * r.nextDouble());
+                        at.add(new int[]{cx + (int) Math.round(Math.sin(ang) * dist), cz - 8 + (int) Math.round(Math.cos(ang) * dist)});
+                        ids.add(id);
+                    }
                 }
+                net.minecraft.server.MinecraftServer server = mc.getSingleplayerServer();
+                server.execute(() -> {
+                    for (int i = 0; i < at.size(); i++) {
+                        int[] p = at.get(i);
+                        int y = lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p[0], p[1]);
+                        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(),
+                                String.format(Locale.ROOT, "summon %s %d %d %d", ids.get(i), p[0], y, p[1]));
+                    }
+                });
+            } else {
+                for (String id : land) {
+                    for (int c = 0; c < count; c++, n++) {
+                        int x = cx - 18 + (n % 12) * 3;
+                        int z = cz + 6 + (n / 12) * 4;
+                        command(mc, String.format(Locale.ROOT, "summon %s %d %d %d", id, x, gy, z));
+                    }
+                }
+            }
+            if ("mounted".equals(SCENE)) {
+                // a tamed, saddled T. rex in the middle of the herd, the player on its back
+                net.minecraft.server.MinecraftServer server = mc.getSingleplayerServer();
+                java.util.UUID me = mc.player.getUUID();
+                server.execute(() -> {
+                    net.minecraft.server.level.ServerPlayer sp = server.getPlayerList().getPlayer(me);
+                    Entity e = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.fromNamespaceAndPath("terrassic", "tyrannosaurus")).create(lv);
+                    if (sp == null || !(e instanceof DinosaurEntity d)) {
+                        return;
+                    }
+                    d.moveTo(cx, gy, cz + 14, 0.0F, 0.0F);
+                    lv.addFreshEntity(d);
+                    d.tameBy(sp);
+                    d.setSaddled(true);
+                    sp.getAbilities().flying = false;
+                    sp.startRiding(d, true);
+                });
             }
             int m = 0;
             for (String id : sea) {
@@ -299,14 +451,28 @@ public final class PerfTest {
             return warmup * 20;
         });
         STEPS.add(mc -> {
+            // spark swallows the first command it gets (its lazy start): a harmless one first, the profiler 5 s later
+            if (spark()) {
+                serverCommand(mc, "spark");
+            }
+            return 100;
+        });
+        STEPS.add(mc -> {
             REPORT.add("at the start of the recording: " + census(mc));
             Screenshot.grab(mc.gameDirectory, "perf_scene_" + label() + ".png", mc.getMainRenderTarget(), msg -> {
             });
+            if (spark()) {
+                serverCommand(mc, "spark profiler start --force-java-sampler");
+            }
             recording = new Recording();
             recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
             recording.enable("jdk.GarbageCollection");
             recording.enable("jdk.ObjectAllocationSample").with("throttle", "1000/s");
             recording.start();
+            if ("1".equals(env("TERRASSIC_PERF_SPARK", "0"))) {
+                command(mc, "spark profiler start --thread *");
+            }
+            win = snapshot(mc);
             cpuStart = cpu(mc);
             tickStart = mc.getSingleplayerServer().getTickCount();
             measuring = true;
@@ -315,9 +481,17 @@ public final class PerfTest {
         STEPS.add(mc -> {
             measuring = false;
             recording.stop();
+            REPORT.add(window(mc, "main (" + SCENE + ")", win));
+            mc.options.keyUp.setDown(false);
+            if ("1".equals(env("TERRASSIC_PERF_SPARK", "0"))) {
+                command(mc, "spark profiler stop --save-to-file");
+            }
             cpuEnd = cpu(mc);
             ticks = mc.getSingleplayerServer().getTickCount() - tickStart;
             REPORT.add("at the end of the recording: " + census(mc));
+            if (spark()) {
+                serverCommand(mc, "spark profiler stop --save-to-file");
+            }
             alternateReport();
             try {
                 Path dir = new File(mc.gameDirectory, "perf").toPath();
@@ -326,12 +500,102 @@ public final class PerfTest {
                 recording.dump(jfr);
                 recording.close();
                 analyse(jfr);
+            } catch (Exception e) {
+                org.slf4j.LoggerFactory.getLogger("terrassic").error("[perf] report", e);
+            }
+            REPORT.add(heap());
+            return 100;
+        });
+        if ("1".equals(env("TERRASSIC_PERF_SCREENS", "0"))) {
+            String[] screens = {"hud", "notebook", "guide", "mydinos"};
+            for (String name : screens) {
+                STEPS.add(mc -> {
+                    mc.options.hideGui = false;
+                    switch (name) {
+                        case "notebook" -> mc.setScreen(new com.terrassic.client.NotebookScreen("guide"));
+                        case "guide" -> mc.setScreen(new com.terrassic.client.PocketGuideScreen(""));
+                        case "mydinos" -> mc.setScreen(new com.terrassic.client.MyDinosScreen());
+                        default -> mc.setScreen(null);
+                    }
+                    return 60;  // the screen settles (first frames, fonts)
+                });
+                STEPS.add(mc -> {
+                    win = snapshot(mc);
+                    return 200;
+                });
+                STEPS.add(mc -> {
+                    REPORT.add(window(mc, "screen " + name, win));
+                    mc.setScreen(null);
+                    return 1;
+                });
+            }
+        }
+        STEPS.add(mc -> {
+            try {
+                Path dir = new File(mc.gameDirectory, "perf").toPath();
                 Files.write(dir.resolve("terrassic_perf_" + label() + ".txt"), REPORT, StandardCharsets.UTF_8);
             } catch (Exception e) {
                 org.slf4j.LoggerFactory.getLogger("terrassic").error("[perf] report", e);
             }
+            return spark() ? 200 : 1;     // spark writes its file
+        });
+        STEPS.add(mc -> {
             mc.stop();
             return 1;
+        });
+    }
+
+    /** crowd (default: every active species in one place), world (one player in a living world, the ecosystem
+     *  fills it; day turns to night during the recording) or tamed (40 tamed animals in a pen: sitting, following,
+     *  wandering, one ridden). Server optimisation package 1.11.2, docs/DESEMPENHO_1_11.md. */
+    private static String scene() {
+        return env("TERRASSIC_PERF_SCENE", "crowd");
+    }
+
+    private static boolean spark() {
+        return "1".equals(env("TERRASSIC_PERF_SPARK", "0"));
+    }
+
+    /** 40 tamed animals of the land species around the player, a third sitting, a third following, a third told to
+     *  wander; the player rides the first saddled one. Runs on the server thread. */
+    private static void tamedPen(Minecraft mc, List<String> land) {
+        MinecraftServer server = mc.getSingleplayerServer();
+        java.util.UUID id = mc.player.getUUID();
+        int total = Integer.parseInt(env("TERRASSIC_PERF_TAMED", "40"));
+        server.execute(() -> {
+            ServerLevel lv = server.overworld();
+            net.minecraft.server.level.ServerPlayer p = server.getPlayerList().getPlayer(id);
+            boolean ridden = false;
+            int sit = 0;
+            int follow = 0;
+            int wander = 0;
+            for (int n = 0; n < total; n++) {
+                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(ResourceLocation.parse(land.get(n % land.size())));
+                Entity e = type.create(lv);
+                if (!(e instanceof DinosaurEntity d)) {
+                    continue;
+                }
+                d.moveTo(cx - 18 + (n % 10) * 4 + 0.5D, gy, cz + 8 + (n / 10) * 8 + 0.5D, 0, 0);
+                d.finalizeSpawn(lv, lv.getCurrentDifficultyAt(d.blockPosition()), net.minecraft.world.entity.MobSpawnType.COMMAND, null);
+                lv.addFreshEntity(d);
+                d.tameBy(p);
+                if (!ridden && d.isRideable() && !d.isBaby()) {
+                    d.setSaddled(true);
+                    d.setOrderedToSit(false);
+                    p.startRiding(d, true);
+                    ridden = true;
+                } else if (n % 3 == 0) {
+                    d.setOrderedToSit(true);
+                    sit++;
+                } else if (n % 3 == 1) {
+                    d.setOrderedToSit(false);
+                    follow++;
+                } else {
+                    d.wanderHere();
+                    wander++;
+                }
+            }
+            REPORT.add("tamed pen: " + total + " animals, " + sit + " sitting, " + follow + " following, " + wander + " wandering, ridden " + ridden);
         });
     }
 

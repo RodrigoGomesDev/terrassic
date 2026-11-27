@@ -136,7 +136,15 @@ public abstract class FlyingDinosaur extends DinosaurEntity implements FlyingAni
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        FlyingPathNavigation nav = new FlyingPathNavigation(this, level);
+        // 1.11.2: the search remembered for a second and each block's type read once per search, as the walkers do
+        FlyingPathNavigation nav = new FlyingPathNavigation(this, level) {
+            @Override
+            protected net.minecraft.world.level.pathfinder.PathFinder createPathFinder(int maxVisitedNodes) {
+                this.nodeEvaluator = new com.terrassic.entity.ai.MemoFlyNodeEvaluator();
+                this.nodeEvaluator.setCanPassDoors(true);
+                return new com.terrassic.entity.ai.MemoPathFinder(this.nodeEvaluator, maxVisitedNodes);
+            }
+        };
         nav.setCanOpenDoors(false);
         nav.setCanFloat(true);
         nav.setCanPassDoors(true);
@@ -282,9 +290,26 @@ public abstract class FlyingDinosaur extends DinosaurEntity implements FlyingAni
     /** In the air for the animations. The client learns onGround only from movement packets, so an animal standing
      *  still since it was loaded would read as flying: there it also needs nothing solid just under its feet. */
     public boolean isAirborne() {
-        return this.isFlying() && (!this.level().isClientSide()
-                || this.level().noCollision(this, this.getBoundingBox().move(0.0D, -0.25D, 0.0D)));
+        if (!this.isFlying()) {
+            return false;
+        }
+        if (!this.level().isClientSide()) {
+            return true;
+        }
+        // 1.11.2: on the client this is asked every frame (renderer, hit parts) and the box only moves on a tick: the
+        // block test once per tick and box
+        net.minecraft.world.phys.AABB box = this.getBoundingBox();
+        if (box != this.airBox || this.tickCount != this.airTick) {
+            this.airBox = box;
+            this.airTick = this.tickCount;
+            this.airAnswer = this.level().noCollision(this, box.move(0.0D, -0.25D, 0.0D));
+        }
+        return this.airAnswer;
     }
+
+    private net.minecraft.world.phys.AABB airBox;
+    private int airTick = -1;
+    private boolean airAnswer;
 
     @Override
     public boolean causeFallDamage(float distance, float multiplier, DamageSource source) {

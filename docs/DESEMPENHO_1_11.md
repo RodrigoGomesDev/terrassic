@@ -678,3 +678,356 @@ Com o gerador lento, a espera derrubava o TPS; sem ela, o servidor fica em 20. O
 (só no CurseForge) e não foi medido.
 
 Na 1.21.1 entrou o mesmo conserto (`world/Chunks.ready` e as mesmas chamadas); a ferramenta `GenPerfTest` ficou só na 1.20.1.
+
+## Pacote de otimização 1.11.2: servidor (26-27/11/2026)
+
+Relatos: 3,7% no Spark num modpack de 410 mods; ~40% do Architectury e ~40% do Terrassic gerando mundo com
+UltraTerraForged ou Epic Terrain; "ainda assim" depois dos consertos da 1.12. Esta rodada é só o **servidor**
+(o cliente e o desenho ficaram com outra frente, `perf/client-1.11.2`).
+
+### Como medir
+
+Quatro cenários, cada um rodado 2 vezes antes (código de `4b0692d6`, a 1.11.2 com só a medida nova) e 2 depois,
+sempre de uma cópia congelada da revisão (`build/base`, `build/after`), com volume 0 e dentro de `caffeinate -dimsu`:
+
+| Cenário | Como | Janela |
+|---|---|---|
+| Multidão | `PerfTest` (2 de cada espécie ativa numa clareira, 120-138 bichos perto do jogador) | 60 s |
+| Domados | `TERRASSIC_PERF_SCENE=tamed`: 40 domados num cercado (13 sentados, 13 seguindo, 13 soltos, um montado), sem ecossistema em volta | 60 s |
+| Mundo vivo | `TERRASSIC_PERF_SCENE=world`: mundo Terrassic, jogador parado, o `EcoSpawner` enche, ciclo de dia ligado (das 9000 à noite), 3 min de aquecimento | 600 s |
+| Servidor com jogadores | `tools/validation/server_perf.py --world terrassic --players 8`: servidor dedicado, 8 clientes de protocolo num anel de 160 blocos entre si, cada um com seu ecossistema, dia correndo | 180 s |
+| Exploração lenta | `GenPerfTest` com `-PepicTerrain`, mundos normal e Terrassic | 150 s |
+
+Atribuição como a do Spark: "na pilha" = parte das amostras da thread do servidor com um quadro nosso em qualquer
+lugar da pilha (JFR a cada 10 ms; no `GenPerfTest`, também o relógio de parede). `perf_report.py --calls` dá o
+inclusivo de cada método nosso e o que o nosso quadro mais interno chamou; `spark_report.py` lê um `.sparkprofile`
+sem o visualizador. O Spark 1.10.53 (`-Pspark`, só no ambiente de dev) foi carregado em todas as rodadas, mas
+`spark profiler start` não respondeu nesta máquina (nem pelo console, nem com `--force-java-sampler`, nem com o
+perfil de fundo desligado): ver "Spark" abaixo.
+
+### Onde o tempo estava (antes)
+
+Na thread do servidor, com o mod na pilha: 47-55% na multidão e nos domados, 29-35% no mundo vivo e 35-40% no
+servidor com 8 jogadores. O que é nosso de verdade (o método nosso é o quadro de cima) fica em 2-5%; o resto é vanilla
+rodando para corpos de 3 a 6 blocos de dentro do tick deles:
+
+- busca de caminho (A*) 10-11% (as buscas de 48 blocos do Tescelossauro à toca e da fuga em zigue-zague, a cada
+  tick quando a perna terminava curta; o Deinossuco e os voadores sem a memória de busca dos terrestres);
+- física (movimento, colisão, fluido, parede) 10-15%; no tick base, a varredura de água e lava de todos os blocos do
+  corpo duas vezes por tick e a checagem de parede, também para quem está parado;
+- seletor de objetivos 17-19% inclusivo (o `canUse` de cada objetivo ocioso a cada 2 ticks e os objetivos em curso);
+- partes de acerto 4-5% (posição de todas as partes de todo bicho a cada tick, parado ou não; e cada `getEntities`
+  de qualquer entidade olhando todos os donos de partes do mundo);
+- leituras de dados sincronizados 2-5% (cada uma com trava; `getControllingPassenger` lia duas a cada chamada);
+- **espera de chunk**: explorando o mundo Terrassic com o Epic Terrain, `MigrateGoal.pasture` (a amostra de pasto até 12
+  blocos além do destino) travava o tick esperando o gerador em 5,4% do relógio;
+- **um laço de duelo**: o vencedor "soltava" o rival vencido 20 vezes por segundo por minutos (outro objetivo repunha
+  o alvo antes de o duelo ser encerrado), com uma linha de log a cada vez: 1.174 linhas num minuto no servidor;
+- `IslandMap`: o levantamento do mapa da ilha ocupava ~140 s um dos `Worker-Main`, o mesmo grupo que gera os chunks.
+
+### O que mudou (um commit cada)
+
+1. `IslandMap`: o levantamento em threads próprias de prioridade mínima (duas com 6+ núcleos), fora do `Worker-Main`.
+   Mesmas células, mesmos valores.
+2. Física de bicho parado (a regra aprovada da 1.11): entre as checagens completas (1 tick em 10), o bicho parado no
+   seco não varre água/lava nem parede (`stillBetweenChecks`). `TERRASSIC_NO_STILL=1` desliga as duas coisas.
+3. **IA leve longe dos jogadores** (regra `far_ai_lod`, aba Convivência, **ligada por padrão, aguarda aprovação**):
+   a mais de 64 blocos de todo jogador, o bicho escolhe objetivos 1 vez em 4 (`canUse` a cada 8 ticks em vez de 2).
+   Os objetivos em curso seguem iguais (o vanilla ainda os para quando não valem e os tica todo tick), o caminho e o
+   corpo também. `entity/ai/FarAi` + `mixin/GoalSelectorMixin` (só nos seletores dos nossos bichos).
+4. Partes: no servidor, um terrestre na mesma pose há 3 ticks não recalcula as partes.
+5. Memória de busca (`MemoPathFinder` + tipo de bloco lido uma vez por busca) também no Deinossuco (anfíbio) e nos
+   voadores (`MemoAmphibiousNodeEvaluator`, `MemoFlyNodeEvaluator`). Caminho igual ao do vanilla.
+6. `RiftStorm`: a procura de bichos da tempestade (todas as entidades a cada 5 s) só em mundo que já teve tempestade.
+7. `getControllingPassenger` sai cedo sem ninguém montado.
+8. `AnimIndex`: cache por espécie/nome sem montar chave; no dedicado, nomes lidos em fluxo (sem a árvore JSON inteira).
+9. Partes: com 24+ donos no mundo, o índice fica numa grade de colunas 16 × 16; cada `getEntities` olha só as colunas
+   que a caixa toca (mesmo teste exato).
+10. Duelo: o vencedor que solta o vencido encerra o duelo ali e o poupa 2 min (`spareBeaten`, como na rendição).
+    **Muda comportamento** (era um defeito: ele ficava parado em guarda diante do vencido).
+11. Tescelossauro: à noite não refaz a busca de 48 blocos até a toca a cada segundo quando já está a caminho (renova a
+    cada 5 s); na fuga, a perna que terminou curta é refeita depois de 4 ticks, não a cada tick.
+12. Espera de chunk: `MigrateGoal.pasture` pula colunas de chunk incompleto; o ladrão de ovo do Maiassauro não nasce
+    em chunk incompleto.
+
+### Spark
+
+O Spark 1.10.53 entrou em todas as rodadas (`-Pspark`, só no ambiente de dev, nunca no jar), mas com jogador
+conectado o `spark profiler start` não começa nesta máquina: não responde nada (nem "Starting a new profiler") e o
+`stop` diz que não há perfil rodando. No servidor dedicado sem jogador ele funciona (`Profiler is now running!
+(built-in java)`, arquivo salvo e lido por `spark_report.py`). Testado pelo console, com o perfil de fundo desligado,
+com `--force-java-sampler` e depois de um primeiro comando. Os números abaixo são do JFR com a mesma atribuição
+("na pilha") que a aba de fontes do Spark usa; `spark_report.py` fica pronto para quando o Spark rodar.
+
+### Antes e depois
+
+Antes = `4b0692d6`; depois = `68e6dda9`. "Mod" = CPU da thread do servidor por tick × parte das amostras com o mod
+na pilha (no servidor dedicado, MSPT × parte). Outro agente usava a máquina entre as rodadas (carga de 2 a 38 em 8
+núcleos), e a multidão é caótica de propósito: a mesma revisão varia 5,8-8,0 ms nela.
+
+| Cenário | Rodada | Bichos | CPU servidor (ms/tick) | Mod na pilha | **Mod (ms/tick)** | MSPT |
+|---|---|---:|---:|---:|---:|---:|
+| Multidão | antes 1 | 133 | 11,1 | 52% | 5,8 | 10,0 |
+| Multidão | antes 2 | 138 | 11,3 | 57% | 6,4 | 10,2 |
+| Multidão | antes 3 | 144 | 13,9 | 57% | 8,0 | 13,0 |
+| Multidão | antes 4 | 136 | 11,5 | 54% | 6,2 | 10,4 |
+| Multidão | depois 1 | 129 | 13,1 | 54% | 7,0 | 12,1 |
+| Multidão | depois 2 | 140 | 10,7 | 50% | 5,4 | 9,6 |
+| Domados | antes 1 | 47 | 6,3 | 53% | 3,3 | 4,5 |
+| Domados | antes 2 | 47 | 6,2 | 58% | 3,6 | 4,5 |
+| Domados | antes 3 | 49 | 6,4 | 55% | 3,5 | 4,8 |
+| Domados | depois 1 | 48 | 6,0 | 44% | 2,6 | 4,1 |
+| Domados | depois 2 | 48 | 5,5 | 37% | 2,0 | 3,8 |
+| Mundo vivo (10 min) | antes 1 | 81 | 6,0 | 29% | 1,7 | 4,7 |
+| Mundo vivo (10 min) | antes 2 | 81 | 6,9 | 29% | 2,0 | 5,9 |
+| Mundo vivo (10 min) | depois 1 | 87 | 6,5 | 21% | 1,4 | 5,1 |
+| Mundo vivo (10 min) | depois 2 | 86 | 6,2 | 25% | 1,6 | 4,9 |
+
+Servidor dedicado, mundo Terrassic, 8 jogadores de protocolo (180 s; MSPT das janelas do JFR do próprio servidor):
+
+| Rodada | Bichos | MSPT média | p95 | máx | Mod na pilha | **Mod (ms/tick)** | "solta o vencido" no log |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| antes 1 | 108-124 | 3,75 | 5,13 | 9,69 | 35% | 1,30 | 1.174 |
+| antes 2 | 114-124 | 3,75 | 4,93 | 8,13 | 40% | 1,48 | - |
+| depois 1 | 101-115 | 3,37 | 4,24 | 7,32 | 30% | 1,02 | 9 |
+| depois 2 | 112-125 | 3,31 | 4,05 | 6,86 | 27% | 0,89 | - |
+
+Exploração com o Epic Terrain (`GenPerfTest`, 150 s, relógio de parede da thread do servidor, como o Spark vê):
+
+| Mundo | Rodada | TPS | blocos/s | Terrassic na pilha | Architectury na pilha | espera de chunk pedida pelo mod |
+|---|---|---:|---:|---:|---:|---:|
+| normal | antes 1 | 20,0 | 5,5 | 0,5% | 0,5% | 0,0% |
+| normal | antes 2 | 20,0 | 4,1 | 0,6% | 0,6% | 0,1% |
+| normal | depois 1 | 20,0 | 5,9 | 0,2% | 0,5% | 0,1% |
+| normal | depois 2 | 20,0 | 4,5 | 0,8% | 0,6% | 0,0% |
+| Terrassic | antes 1 | 20,0 | 6,8 | 2,5% | 0,5% | 0,0% |
+| Terrassic | antes 2 | 19,0 | 3,7 | 8,3% | 0,6% | 5,4% (`MigrateGoal.pasture`) |
+| Terrassic | depois 1 | 20,0 | 3,8 | 2,5% | 0,7% | 0,0% |
+| Terrassic | depois 2 | 20,0 | 3,9 | 3,0% | 0,5% | 0,0% |
+
+Resumo: no servidor com jogadores o custo do mod caiu de 1,30-1,48 para 0,89-1,02 ms/tick (-31%) e o MSPT de 3,75
+para 3,3 ms, com o pico de 8-10 para 7 ms; nos domados, de 3,3-3,6 para 2,0-2,6 (-32%; as carcaças paradas eram
+18-26% da thread); no mundo vivo, de 1,7-2,0 para 1,4-1,6 (-20%). A multidão (todo mundo perto do jogador, lutando)
+ficou dentro do ruído (5,8-8,0, mediana 6,3, contra 5,4-7,0): o que sobra lá é física e A\* do vanilla para corpos grandes em
+movimento, como na rodada da 1.11. Na exploração do mundo Terrassic a espera de chunk do mod sumiu (era 5,4% e
+derrubava o TPS para 19); no mundo normal o mod já estava abaixo de 1% desde a 1.12.
+
+### Validação
+
+- Regressão de comportamento completa (`TERRASSIC_BEHAVIOR_SPECIES=regressao`, código final): **259 de 261**. As duas
+  falhas são as instáveis conhecidas perto do limite: "caminho tyrannosaurus" (não chegou em 30 s entre os pilares) e
+  "manada junta" (espalhamento 14,0). Repetidas: "manada junta" passou (7,0, igual à 1.9.5). A fase `paths` (40 blocos
+  entre pilares, 30 s) rodou mais 2 vezes no código final e 1 no de antes: no final falhou um bicho diferente a cada
+  rodada (Tiranossauro 1ª, Tricerátops 2ª, Edmontossauro 3ª), cada um chegando nas outras (17-25 s); no de antes os
+  quatro chegaram (15-21 s). É a fase instável já anotada em 17/11 e 20/11 (mesmos bichos, mesmos tempos perto do
+  limite); nenhuma mudança deste pacote mexe em quem anda (a memória de busca dos terrestres não mudou, a física pulada
+  só vale com a navegação parada e a IA leve só a 64+ blocos, e a câmera do teste fica a ~40). Vale olhar de novo se
+  repetir. Os 11 duelos passaram, e o
+  "solta o vencido" aparece 17 vezes na bateria inteira (uma por duelo vencido, sem laço).
+- `Playtest` (mundo real): **96 de 96**, sem exceção do mod, 0 "Unable to find animation".
+- `./gradlew build` (Fabric e Forge, com as regressões de pesquisa) e `python3 -B tools/validation/check_project.py`:
+  passaram (0 erros).
+- Forge: servidor dedicado do código final, mundo Terrassic, 2 jogadores de protocolo, 2 min com 29-33 bichos
+  (`server_perf.py --loader forge`): o mixin do seletor de objetivos aplica, sem exceção, MSPT 2,7.
+
+### O que precisa do Rodrigo
+
+- **IA leve longe dos jogadores** (`far_ai_lod`, ligada por padrão): a mais de 64 blocos de todo jogador, o bicho
+  demora até 0,4 s para começar algo novo. Pode ser desligada na aba Convivência das regras.
+- **Duelo**: o vencedor agora encerra o duelo e poupa o vencido por 2 min também quando o vencido não se rende
+  formalmente (era um laço; antes ficava parado em guarda diante dele).
+- **Carcaça parada**: mesma regra da física de bicho parado já aprovada, agora na carcaça (água que chega, chão que some
+  ou um empurrão são vistos em até meio segundo).
+- Os logs de comportamento (`[eco]`, `[thesc]`, `[duel]`...) continuam em INFO também no jar; num servidor grande são
+  centenas de linhas por minuto. Proposta: só no ambiente de dev ou com uma opção (os testes leem esses logs).
+- O Spark não começa a medir com jogador conectado nesta máquina (ver "Spark"); vale repetir num servidor do jogador.
+
+## Pacote de otimização 1.11.2: cliente (27/11/2026)
+
+Pedido: jogadores ainda veem o mod pesado no Spark e um pediu modelos otimizados. Esta parte cuida só do cliente
+(o servidor é a frente `perf-server`). Branch `perf/client-1.11.2`. Nada aqui muda a aparência de forma visível; o que
+mudaria ficou como proposta no fim.
+
+### Como medir (o `PerfTest` cresceu)
+
+Mesmo `PerfTest` de antes, com janelas exatas (contadores da JVM, não amostras): quadros, CPU e relógio da thread de
+render por quadro e bytes alocados por segundo (render, servidor, todas as threads).
+
+- `TERRASSIC_PERF_SCENE=dense` (padrão: a grade de ~130 bichos), `spread` (os mesmos bichos num leque de 90° na frente da
+  câmera, de 10 a 130 blocos, no chão da mata: onde o LOD trabalha) ou `mounted` (a grade, com o jogador num T. rex
+  domado e selado que anda em círculos dentro da manada).
+- `TERRASSIC_PERF_SCREENS=1`: depois da janela principal, 10 s de cada tela (HUD, Caderno, Guia de Bolso, "Meus dinos").
+- `TERRASSIC_PERF_RELOAD=1`: na tela de título, o tempo desde o início da JVM, duas recargas de recursos (F3+T) e o heap
+  em uso depois de um GC.
+- `TERRASSIC_PERF_SPARK=1` com `-Pspark` roda o profiler do Spark na mesma janela. No cliente de dev o Spark carregou
+  ("Starting background profiler") mas o `profiler start/stop --save-to-file` mandado pelo teste não deixou arquivo;
+  os números de "mod na pilha" abaixo são do JFR, com a mesma atribuição que o Spark faz.
+
+```sh
+TERRASSIC_PERF=1 TERRASSIC_PERF_SCENE=spread TERRASSIC_PERF_LABEL=x caffeinate -dimsu ./gradlew :fabric:runClient
+```
+
+Achado no caminho: a sonda que lista as espécies era criada no nível do SERVIDOR pela thread de render e uma rodada caiu
+com "Accessing LegacyRandomSource from multiple threads"; agora nasce no nível do cliente.
+
+### Onde o tempo estava (antes, cena densa)
+
+Thread de render: 79-82% das amostras com o mod na pilha. O maior pedaço era a animação do GeckoLib
+(`DinoGeoModel.handleAnimations`, 37% das amostras), com `AnimationController.getCurrentKeyFrameLocation` sozinho em
+15% (o GeckoLib procura o quadro-chave da vez andando a lista desde o começo, em cada canal de cada osso, a cada quadro);
+depois a escrita dos vértices (`LeanGeoRenderer.draw`, 16%). Alocação: 236-282 MB/s só na thread de render; o GeckoLib
+recriava a cada quadro uma fila por osso (`AnimationPointQueue` 45 MB/s, `BoneAnimationQueue` 9 MB/s) e a descida pelos
+ossos fazia um `Pose` novo (Matrix4f + Matrix3f) por osso e um `Quaternionf` por eixo girado (~45 MB/s). Memória: **1.287
+MB de heap em uso na tela de título**, quase tudo nos quadros-chave (1,3 milhão de chaves; o GeckoLib guarda três objetos
+`Keyframe` com valores e argumentos por chave).
+
+Os 15 ouvintes de `CLIENT_POST` foram lidos um a um: todos saem cedo (sem mundo, pausado, opção desligada, item não
+segurado) e os de `client/dev` só se registram com a variável de ambiente deles; nenhum aparece no perfil. `AlphaAura` e
+`RoarShake` fazem uma busca de entidades por tick (34 e 24 blocos), o que não aparece nas amostras. As telas não custam
+nada próprio: o quadro é o da cena atrás delas.
+
+### O que mudou (um commit cada)
+
+1. **Menos quadros-chave** (`tools/modelgen/anim_thin.py`, commit `bc91be4f`). Os rigs feitos à mão gravam 20 chaves por
+   segundo em todo canal. Uma chave sai quando a curva sem ela, tocada exatamente como o GeckoLib toca
+   (`tools/modelgen/gecko_anim.py`: o Catmull-Rom dele, cujo p0 é o próprio começo do segmento, e os segmentos lineares),
+   fica a até **0,05° (rotação), 0,01 px (posição) e 0,0005 (escala)** da curva ORIGINAL em todo instante (8 amostras por
+   tick). As chaves que ficam são as originais (mesmo tempo, valor e modo); primeira e última ficam, então duração, emenda
+   do laço e tempo de todo golpe são os mesmos. JSON gravado compacto. **1.303.951 → 643.205 chaves; 118,5 → 36,3 MB.**
+   Roda sozinho no fim de um build de modelo (`geo_cull.after_build` chama) e registra o SHA-1 do arquivo afinado em
+   `tools/modelgen/anim_thin_done.json` (não afina de novo o que já afinou).
+   Prova com o modelo inteiro (`tools/modelgen/anim_thin_check.py`: todos os cubos, todas as animações, a cada meio tick,
+   antes contra depois): maior deslocamento de um canto de cubo **0,67 px do modelo** (Elasmossauro, `wake`: pescoço de
+   sete ossos), 0,43 no Giganotossauro, **≤ 0,33 px em todas as outras**; média 0,02-0,17 px. Menos de um texel do
+   modelo em qualquer pose.
+   As ferramentas que leem animação passaram a ler como o GeckoLib: `_engine/geo.py` (p0 do GeckoLib), `_engine/jsongif.py`
+   e `javagen/parts.py` (via `gecko_anim`; o `parts.py` amostra a grade de 0,05 s em vez da união das chaves). O Java das
+   partes de acerto não foi regerado; regerar com o `gen_species` daria até 0,6 de diferença nas medidas (o
+   Tescelossauro ganha poses porque a grade dele é mais fina que a união antiga).
+2. **Filas do GeckoLib reaproveitadas** (`mixin/client/AnimationControllerMixin`, `6ff81ec4`): enquanto os ossos do
+   modelo são os mesmos objetos na mesma ordem, as filas do quadro anterior são esvaziadas e usadas de novo (o mesmo mapa
+   e filas vazias, como o GeckoLib montaria); modelo novo ou mapa limpo monta do jeito dele.
+3. **Ossos sem alocar** (`LeanGeoRenderer.renderRecursively`, `edb4f32e`): as mesmas operações do GeckoLib, na mesma
+   ordem, no topo da pilha, desfeitas de uma cópia guardada por profundidade (como o `popPose`); um `Quaternionf` reusado
+   faz o que `Axis.XP/YP/ZP` + `mulPose` faziam. Osso que rastreia matrizes (pés, chapéu) segue o caminho do GeckoLib.
+   O corte de cubos de meio pixel do LOD passou para dentro do escritor enxuto (`skipCube`), com o olho calculado uma vez
+   por osso e sem `pushPose` por cubo.
+4. **Perguntas por quadro** (`172bc155`): `isHeadDown` no cliente (as partes perguntam a cada quadro; fazia `substring`)
+   guarda a resposta por nome de animação; `FlyingDinosaur.isAirborne` no cliente faz o teste de colisão uma vez por tick
+   e caixa.
+5. **PNG sem perda** (`tools/validation/compress_png.py`, `59a66975`): zlib no máximo com o melhor filtro, cada arquivo
+   decodificado de novo e comparado pixel a pixel antes de trocar. 1.708 arquivos, **14,0 → 8,4 MB**. Rodar de novo
+   depois de regerar texturas.
+
+### Antes e depois
+
+Rodadas na máquina deste Mac com outro agente trabalhando no servidor (carga anotada). As rodadas "par" foram feitas
+seguidas, com a máquina livre (carga 3-7): a base (`2bdeae59`, só o PerfTest novo) e logo depois o final.
+
+| Cena | Rodada | FPS | render ms CPU/quadro | render ms relógio/quadro | alocação render MB/s | alocação total MB/s |
+|---|---|---:|---:|---:|---:|---:|
+| densa | antes 1 / 2 | 87,3 / 81,1 | 9,64 / 10,42 | 11,45 / 12,33 | 236 / 254 | 281 / 336 |
+| densa | depois 1 / 2 | 93,9 / 97,1 | 8,95 / 8,43 | 10,65 / 10,29 | 165 / 142 | 204 / 202 |
+| densa | **par: antes → depois** | **88,4 → 100,8** | **9,54 → 8,23** | 11,32 → 9,92 | **282 → 164** | 326 → 212 |
+| espalhada | antes 1 / 2* | 81,6 / 46,0* | 10,36 / 18,69* | 12,25 / 21,76* | 229 / 128* | 272 / 216* |
+| espalhada | depois 1 / 2 | 111,7 / 104,6 | 7,35 / 7,85 | 8,95 / 9,56 | 105 / 121 | 148 / 165 |
+| espalhada | **par: antes → depois** | **97,3 → 112,9** | **8,55 → 7,34** | 10,28 → 8,85 | **267 → 117** | 306 → 162 |
+| montada | antes 1 / 2* | 79,5 / 59,8* | 10,83 / 14,66* | 12,57 / 16,73* | 195 / 170* | 332 / 295* |
+| montada | depois 1 / 2 | 100,7 / 100,1 | 8,47 / 8,43 | 9,93 / 9,99 | 158 / 145 | 222 / 257 |
+
+\* máquina carregada (carga 10-17, outro cliente rodando): não comparar sozinha.
+
+Pausas de GC na janela de 60 s: 249-483 ms antes, 124-283 ms depois. Fração da thread de render com o mod na pilha:
+79-82% → 77-78% (densa); o que sobra é sobretudo vértice e a animação que de fato muda a pose.
+Telas (10 s cada, depois da densa; o quadro é a cena atrás): HUD 98,9 → 86,4 fps, Caderno 79,7 → 79,1, Guia 95,0 → 95,7,
+"Meus dinos" 98,7 → 96,5 — iguais dentro do ruído da cena; nenhuma tem custo próprio que apareça.
+
+Carga e memória:
+
+| | antes | depois |
+|---|---:|---:|
+| heap em uso depois de GC, tela de título | 1.287 MB (3 rodadas) | **968 MB** (3 rodadas) |
+| heap depois de GC, fim da cena densa | 1.614-1.627 MB | 1.297-1.316 MB |
+| recarga de recursos (F3+T) | 3,9-4,7 s | 3,1-3,6 s |
+| JVM até a tela de título | 18,9-24,8 s | 18,0-22,4 s (ruído do Gradle e da máquina) |
+
+Tamanhos:
+
+| | antes | depois |
+|---|---:|---:|
+| jar Fabric / Forge | 30,74 / 30,79 MB | **25,74 / 25,79 MB** |
+| animation.json (descompactado / no jar) | 118,5 / 7,5 MB | 36,3 / 4,0 MB |
+| PNG (no disco / no jar) | 14,0 / 9,9 MB | 8,4 / 8,4 MB |
+| OGG (496 sons, todos usados) | 8,7 MB | igual |
+| geo.json | 4,1 MB | igual (o SHA-1 dele é a chave do `geo_cull`) |
+
+Maiores arquivos que sobraram: `argentinosaurus_*` (512 × 2048, 0,44 MB cada), panoramas do título (6 × 1024², 0,23-0,34
+MB), `alamosaurus_*` e `dreadnoughtus_*` (512 × 1024); os sons são mono 44,1 kHz Vorbis ~60-86 kbps, já enxutos.
+
+### Validação
+
+- `anim_thin_check.py` (acima), `check_project.py` (0 erros), `audit_animations.py`, `./gradlew build` (Fabric e Forge).
+- Regressão no jogo, fases `moves,duels,playerbite`: **17 de 17 duelos** e **todas as mordidas/golpes no jogador** OK;
+  `moves` gerou as 89 fotos dos golpes. As outras 50 "falhas" do relatório são das fases que não foram rodadas (sem medida).
+- Forge: compila; o mixin no GeckoLib só foi exercitado no Fabric.
+
+### Propostas (para o Rodrigo decidir)
+
+1. **LOD da animação mais cedo**: hoje começa a 32 blocos; na cena espalhada metade dos bichos está mais perto que isso.
+   `lod_near` 24 e `lod_far` 48 cortariam mais animação; muda o quanto a pose "anda de dois em dois quadros" de perto
+   (o Playtest já acusa o pulo a 40 blocos).
+2. **Ossos escondidos ainda animados**: o GeckoLib anima ossos que o `DinoGeoModel` esconde depois (display do outro
+   sexo, sela, partes de filhote/adulto). Pular a animação deles pede outro mixin no GeckoLib; ganho estimado pequeno
+   (poucos ossos por bicho), não feito.
+3. **Atlas de peles**: as peles 512 × 1024/2048 dos saurópodes antigos têm muito espaço vazio; reempacotar o UV reduziria a
+   memória de textura (41 MB de RGBA nas peles), mas é mudança de modelo e pede regerar e conferir cada espécie.
+4. **Tolerância das chaves**: 0,1° e 0,02 px tirariam 71% das chaves em vez de 63% (Majungassauro), com deslocamento
+   maior; a prova com o modelo inteiro não foi feita nessa tolerância (o pescoço do Elasmossauro é o caso a olhar).
+
+## Pacote 1.11.2 junto (servidor + cliente, `rel/1.11.2`, 27/11/2026)
+
+- Regressão completa (`regressao`): **259 de 261**. Falharam "o mais fraco primeiro" e "caminho triceratops".
+  - "O mais fraco primeiro" era o teste: o jogador ficava na arena anterior, a 1.200 blocos, e a IA leve longe
+    (`far_ai_lod`) procurava presa 4 vezes menos (o filhote saía em ~2 de 3 rodadas); as carcaças de rodadas antigas
+    (o `kill` deixa carcaça) desligavam a caça do T. rex (`Tyrannosaurine.canHunt`); e, de perto, ele às vezes matava o
+    filhote antes dos 10 s e o alvo lido no fim era "nenhum". Agora a câmera fica sobre a arena, os bichos antigos vão
+    para o vazio (sem carcaça) e conta o primeiro alvo escolhido. Repetido 3 vezes: o filhote nas 3.
+  - "Caminho" (pilares, 30 s): a instável já conhecida. Quatro rodadas no pacote (Tricerátops falhou em 3, o
+    Tiranossauro em 1, uma com os quatro chegando) e duas na `main` sem o pacote (Tricerátops falhou em 1). Nada do
+    pacote mexe em quem anda perto do jogador.
+- `Playtest`: **78 de 79**. A falha é "comportamento do Paquirrinossauro no mundo" (0 linhas `[pachy]`): só 2 por
+  região, sem predador nem rival por perto nesta rodada (na do servidor foram 5 linhas); a fase `pachy` da regressão passou.
+- `./gradlew build` (Fabric e Forge) e `check_project.py`: passaram.
+- Forge, cliente gráfico (`TERRASSIC_PERF=1`, 40 s, cena densa): 138 bichos, 88,5 fps, 138,6 MB/s alocados na thread de
+  render, servidor 11,5 ms/tick, sem crash nem exceção do mod: o `AnimationControllerMixin` (GeckoLib) e o
+  `GoalSelectorMixin` aplicam no Forge.
+
+## Pacote 1.11.2 na 1.21.1 (`port/1.11.2-1.21.1`, 27/11/2026)
+
+O mesmo pacote (servidor + cliente), levado de `main..rel/1.11.2` em três vias. O que precisou de adaptação:
+
+- `LeanGeoRenderer.renderRecursively`: cor `int` ARGB do GeckoLib 4.9; os passos do `GeoEntityRenderer` do 4.9 (um único
+  quaternion por osso, como `RenderUtil.optionalRotateZYX`, e o `checkAndRefreshBuffer` antes dos cubos). Osso com escala
+  desigual segue o caminho do GeckoLib: no 1.21 o `PoseStack.scale` desliga o `trustedNormals` da pose, que a cópia das duas
+  matrizes não devolve.
+- `AnimationControllerMixin`: o `AnimationController.createInitialQueues` continua no 4.9 (mesma lógica); só mudaram os
+  pacotes (`animation`, `animation.keyframe.BoneAnimationQueue`, `cache.object.GeoBone`).
+- `MemoAmphibiousNodeEvaluator`/`MemoFlyNodeEvaluator`: `getPathType(PathfindingContext, ...)` e `PathType`, como o
+  `MemoWalkNodeEvaluator` da 1.21.1. `GoalSelectorMixin` e `FarAi` entraram sem mudança (o `GoalSelector.tick` do 1.21.1
+  começa igual).
+- `PerfTest`: quadros contados pelo `FrameCountMixin` (o 1.21 não tem `getFrameTimer`); a contagem de pacotes por canal
+  saiu, porque o `GenPerfTest` continua só na 1.20.1.
+- Animações (59 `.animation.json`) e PNG recomprimidos: iguais aos da 1.20.1 antes do pacote, copiados como estão; a grama
+  do pacote de era é `short_grass.png` no 1.21. A regra `far_ai_lod` sai do `gen_rules.py` (Rule.java e textos iguais).
+
+Validação no Fabric:
+
+- Regressão completa: **259 de 261**. Falharam "manada junta" (espalhamento 9,9) e "pachy: a manada espera na margem" (1 s);
+  repetidas, as duas passaram (5,1; 13 s). Na repetição da fase `pachy` falharam outras duas ("todos atravessam" 3 de 5,
+  "raspa a neve"); na terceira rodada da fase passou tudo. Instabilidade de rodada, sem relação com o pacote.
+- `Playtest`: **77 de 78**; a falha é a mesma da 1.20.1 (0 linhas `[pachy]` no mundo, poucos encontros).
+- `PerfTest`, cena densa, 60 s (máquina carregada, carga 12-13): 121 bichos, **93,5 fps**, render 8,35 ms de CPU e
+  10,70 ms de relógio por quadro, **125,7 MB/s** alocados na thread de render (163 no total), servidor 9,1 ms/tick, GC
+  289 ms de pausa, heap depois do GC no fim 1.324 MB; mod na pilha: 78% da thread de render, 43% da do servidor.
+- NeoForge, cliente gráfico (`PerfTest`, 40 s): 117 bichos, 94,0 fps, 134 MB/s na thread de render, sem crash nem exceção.
+- `./gradlew build` (Fabric e NeoForge) e `check_project.py`: passaram. Jars: 25,75 MB (Fabric), 25,81 MB (NeoForge).

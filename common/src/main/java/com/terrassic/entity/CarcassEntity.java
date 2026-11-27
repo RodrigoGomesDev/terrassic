@@ -209,11 +209,15 @@ public class CarcassEntity extends Entity implements GeoEntity {
     @Override
     public void tick() {
         super.tick();
-        if (!this.isNoGravity()) {
-            this.setDeltaMovement(this.getDeltaMovement().add(0.0D, -0.04D, 0.0D));
+        if (this.resting()) {
+            this.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
+        } else {
+            if (!this.isNoGravity()) {
+                this.setDeltaMovement(this.getDeltaMovement().add(0.0D, -0.04D, 0.0D));
+            }
+            this.move(MoverType.SELF, this.getDeltaMovement());
+            this.setDeltaMovement(this.getDeltaMovement().multiply(0.6D, this.onGround() ? 0.0D : 1.0D, 0.6D));
         }
-        this.move(MoverType.SELF, this.getDeltaMovement());
-        this.setDeltaMovement(this.getDeltaMovement().multiply(0.6D, this.onGround() ? 0.0D : 1.0D, 0.6D));
         if (this.level().isClientSide()) {
             return;
         }
@@ -224,6 +228,53 @@ public class CarcassEntity extends Entity implements GeoEntity {
             server.sendParticles(ParticleTypes.ASH, this.getX(), this.getY() + this.getBbHeight(), this.getZ(), 3,
                     this.getBbWidth() * 0.3D, 0.2D, this.getBbWidth() * 0.3D, 0.0D);
         }
+    }
+
+    /** Ticks it has lain still on dry ground (server), and where it lay at its last tick. */
+    private int restTicks;
+    private double restX;
+    private double restY;
+    private double restZ;
+
+    /**
+     * 1.11.2 (docs/DESEMPENHO_1_11.md, "Pacote de otimização 1.11.2: servidor"), the same rule as an animal standing
+     * still: a carcass that has lain still on dry ground for half a second skips its fall-and-collide step (a big body
+     * gathering every block shape round it each tick, for the minutes it lies there), except one tick in ten. Pushed,
+     * lifted or with the ground gone, it moves again that very tick.
+     */
+    private boolean resting() {
+        if (this.level().isClientSide()) {
+            return false;
+        }
+        net.minecraft.world.phys.Vec3 v = this.getDeltaMovement();
+        // put somewhere else since its last tick (dragged by a Carcharodontosaurus, teleported): it looks again
+        boolean moved = this.getX() != this.restX || this.getY() != this.restY || this.getZ() != this.restZ;
+        this.restX = this.getX();
+        this.restY = this.getY();
+        this.restZ = this.getZ();
+        boolean still = !moved && this.onGround() && v.y <= 0.0D && v.x * v.x + v.z * v.z < 1.0E-6D && !this.isNoGravity()
+                && !this.isInWater() && !this.isInLava() && !this.isPassenger();
+        if (!still) {
+            this.restTicks = 0;
+            return false;
+        }
+        if (++this.restTicks < 10 || (this.tickCount + this.getId()) % 10 == 0) {
+            return false;
+        }
+        net.minecraft.core.BlockPos on = this.mainSupportingBlockPos.orElse(null);
+        if (on == null || this.level().getBlockState(on).getCollisionShape(this.level(), on).isEmpty()) {
+            this.restTicks = 0;
+            return false;
+        }
+        return true;
+    }
+
+    @Override
+    public boolean updateFluidHeightAndDoFluidPushing(net.minecraft.tags.TagKey<net.minecraft.world.level.material.Fluid> fluid, double push) {
+        if (this.restTicks >= 10 && (this.tickCount + this.getId()) % 10 != 0 && !this.wasTouchingWater && !this.level().isClientSide()) {
+            return false;   // lying still on dry ground since the last full look: no water came (seen at the next one)
+        }
+        return super.updateFluidHeightAndDoFluidPushing(fluid, push);
     }
 
     @Override
