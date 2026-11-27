@@ -226,6 +226,13 @@ public class MigrateGoal extends Goal {
         boolean water = false;
         for (int dx = -12; dx <= 12; dx += 3) {
             for (int dz = -12; dz <= 12; dz += 3) {
+                // 1.11.2 (docs/DESEMPENHO_1_11.md): the sample reaches 12 blocks past the place, often into a chunk
+                // still being generated at the edge of the view distance, and the server tick waited for the
+                // generator there (5% of the server's time exploring a Terrassic world with Epic Terrain); such a
+                // sample is left out, as a place in an unready chunk already is
+                if (!com.terrassic.world.Chunks.readyAt(this.mob.level(), at.getX() + dx, at.getZ() + dz)) {
+                    continue;
+                }
                 BlockPos top = this.mob.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.offset(dx, 0, dz));
                 net.minecraft.world.level.block.state.BlockState under = this.mob.level().getBlockState(top.below());
                 net.minecraft.world.level.block.state.BlockState on = this.mob.level().getBlockState(top);

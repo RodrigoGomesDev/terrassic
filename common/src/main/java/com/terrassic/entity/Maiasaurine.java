@@ -656,8 +656,11 @@ public abstract class Maiasaurine extends HerbivoreDinosaur {
         }
         BlockPos target = eggs.get(this.random.nextInt(eggs.size()));
         double a = this.random.nextDouble() * Math.PI * 2.0D;
-        BlockPos at = server.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
-                BlockPos.containing(target.getX() + Math.cos(a) * 28.0D, target.getY(), target.getZ() + Math.sin(a) * 28.0D));
+        BlockPos from = BlockPos.containing(target.getX() + Math.cos(a) * 28.0D, target.getY(), target.getZ() + Math.sin(a) * 28.0D);
+        if (!com.terrassic.world.Chunks.readyAt(server, from)) {
+            return;   // 1.11.2: never wait for the generator on the server tick; another night, another side
+        }
+        BlockPos at = server.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, from);
         DinosaurEntity raider = (dakota ? ModEntities.DAKOTARAPTOR.get() : ModEntities.VELOCIRAPTOR.get()).create(server);
         if (raider == null) {
             return;
