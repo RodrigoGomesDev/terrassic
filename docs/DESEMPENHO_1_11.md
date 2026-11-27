@@ -748,4 +748,4 @@ MB), `alamosaurus_*` e `dreadnoughtus_*` (512 × 1024); os sons são mono 44,1 k
 3. **Atlas de peles**: as peles 512 × 1024/2048 dos saurópodes antigos têm muito espaço vazio; reempacotar o UV reduziria a
    memória de textura (41 MB de RGBA nas peles), mas é mudança de modelo e pede regerar e conferir cada espécie.
 4. **Tolerância das chaves**: 0,1° e 0,02 px tirariam 71% das chaves em vez de 63% (Majungassauro), com deslocamento
-   máximo ainda abaixo de 1 px do modelo na maioria; o Elasmossauro passaria de 1 px.
+   maior; a prova com o modelo inteiro não foi feita nessa tolerância (o pescoço do Elasmossauro é o caso a olhar).
