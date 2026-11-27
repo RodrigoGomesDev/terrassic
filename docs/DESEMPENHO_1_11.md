@@ -912,3 +912,21 @@ MB), `alamosaurus_*` e `dreadnoughtus_*` (512 × 1024); os sons são mono 44,1 k
    memória de textura (41 MB de RGBA nas peles), mas é mudança de modelo e pede regerar e conferir cada espécie.
 4. **Tolerância das chaves**: 0,1° e 0,02 px tirariam 71% das chaves em vez de 63% (Majungassauro), com deslocamento
    maior; a prova com o modelo inteiro não foi feita nessa tolerância (o pescoço do Elasmossauro é o caso a olhar).
+
+## Pacote 1.11.2 junto (servidor + cliente, `rel/1.11.2`, 27/11/2026)
+
+- Regressão completa (`regressao`): **259 de 261**. Falharam "o mais fraco primeiro" e "caminho triceratops".
+  - "O mais fraco primeiro" era o teste: o jogador ficava na arena anterior, a 1.200 blocos, e a IA leve longe
+    (`far_ai_lod`) procurava presa 4 vezes menos (o filhote saía em ~2 de 3 rodadas); as carcaças de rodadas antigas
+    (o `kill` deixa carcaça) desligavam a caça do T. rex (`Tyrannosaurine.canHunt`); e, de perto, ele às vezes matava o
+    filhote antes dos 10 s e o alvo lido no fim era "nenhum". Agora a câmera fica sobre a arena, os bichos antigos vão
+    para o vazio (sem carcaça) e conta o primeiro alvo escolhido. Repetido 3 vezes: o filhote nas 3.
+  - "Caminho" (pilares, 30 s): a instável já conhecida. Quatro rodadas no pacote (Tricerátops falhou em 3, o
+    Tiranossauro em 1, uma com os quatro chegando) e duas na `main` sem o pacote (Tricerátops falhou em 1). Nada do
+    pacote mexe em quem anda perto do jogador.
+- `Playtest`: **78 de 79**. A falha é "comportamento do Paquirrinossauro no mundo" (0 linhas `[pachy]`): só 2 por
+  região, sem predador nem rival por perto nesta rodada (na do servidor foram 5 linhas); a fase `pachy` da regressão passou.
+- `./gradlew build` (Fabric e Forge) e `check_project.py`: passaram.
+- Forge, cliente gráfico (`TERRASSIC_PERF=1`, 40 s, cena densa): 138 bichos, 88,5 fps, 138,6 MB/s alocados na thread de
+  render, servidor 11,5 ms/tick, sem crash nem exceção do mod: o `AnimationControllerMixin` (GeckoLib) e o
+  `GoalSelectorMixin` aplicam no Forge.
