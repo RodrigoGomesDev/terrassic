@@ -77,37 +77,51 @@ public final class IslandMap {
         RandomState random = level.getChunkSource().randomState();
         int extent = 2 * radius;
         long started = Util.getMillis();
-        Util.backgroundExecutor().execute(() -> {
-            byte[] heights = new byte[SIZE * SIZE];
-            byte[] kinds = new byte[SIZE * SIZE];
-            try {
-                for (int j = 0; j < SIZE && surveying; j++) {
-                    for (int i = 0; i < SIZE; i++) {
-                        int x = Mth.floor(-extent + (i + 0.5D) * 2.0D * extent / SIZE);
-                        int z = Mth.floor(-extent + (j + 0.5D) * 2.0D * extent / SIZE);
-                        int y = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
-                        Holder<Biome> biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
-                                QuartPos.fromBlock(Math.max(y, generator.getSeaLevel())), QuartPos.fromBlock(z),
-                                random.sampler());
-                        heights[j * SIZE + i] = (byte) Mth.clamp(y, 0, 255);
-                        kinds[j * SIZE + i] = category(biome, y, generator.getSeaLevel());
+        // 1.11.2 (docs/DESEMPENHO_1_11.md, "Pacote de otimização 1.11.2: servidor"): the survey took ~140 s of one of
+        // the Worker-Main threads, the same pool that generates the chunks, right when the first player explores. Now
+        // it has its own low-priority threads (two on a machine with 6 cores or more), rows shared between them, and
+        // the generation workers are left alone. Same cells, same values: each cell is computed the same way.
+        int threads = Runtime.getRuntime().availableProcessors() >= 6 ? 2 : 1;
+        byte[] heights = new byte[SIZE * SIZE];
+        byte[] kinds = new byte[SIZE * SIZE];
+        java.util.concurrent.atomic.AtomicInteger nextRow = new java.util.concurrent.atomic.AtomicInteger();
+        java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(threads);
+        java.util.concurrent.atomic.AtomicBoolean failed = new java.util.concurrent.atomic.AtomicBoolean();
+        for (int t = 0; t < threads; t++) {
+            Thread worker = new Thread(() -> {
+                try {
+                    for (int j = nextRow.getAndIncrement(); j < SIZE && surveying && !failed.get(); j = nextRow.getAndIncrement()) {
+                        for (int i = 0; i < SIZE; i++) {
+                            int x = Mth.floor(-extent + (i + 0.5D) * 2.0D * extent / SIZE);
+                            int z = Mth.floor(-extent + (j + 0.5D) * 2.0D * extent / SIZE);
+                            int y = generator.getBaseHeight(x, z, Heightmap.Types.OCEAN_FLOOR_WG, level, random);
+                            Holder<Biome> biome = generator.getBiomeSource().getNoiseBiome(QuartPos.fromBlock(x),
+                                    QuartPos.fromBlock(Math.max(y, generator.getSeaLevel())), QuartPos.fromBlock(z),
+                                    random.sampler());
+                            heights[j * SIZE + i] = (byte) Mth.clamp(y, 0, 255);
+                            kinds[j * SIZE + i] = category(biome, y, generator.getSeaLevel());
+                        }
+                    }
+                } catch (RuntimeException e) {
+                    if (!failed.getAndSet(true)) {
+                        LOG.warn("Terrassic island map survey failed: {}", e.toString());
                     }
                 }
-            } catch (RuntimeException e) {
-                LOG.warn("Terrassic island map survey failed: {}", e.toString());
-                return;
-            }
-            if (!surveying) {
-                return;
-            }
-            server.execute(() -> {
-                Data data = Data.create(server, extent, heights, kinds);
-                LOG.info("Terrassic island map surveyed in {} ms", Util.getMillis() - started);
-                for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                    send(player, data);
+                if (left.decrementAndGet() != 0 || failed.get() || !surveying) {
+                    return;
                 }
-            });
-        });
+                server.execute(() -> {
+                    Data data = Data.create(server, extent, heights, kinds);
+                    LOG.info("Terrassic island map surveyed in {} ms", Util.getMillis() - started);
+                    for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                        send(player, data);
+                    }
+                });
+            }, "Terrassic island map " + t);
+            worker.setDaemon(true);
+            worker.setPriority(Thread.MIN_PRIORITY);
+            worker.start();
+        }
     }
 
     /** A biome sorted into what the map draws: the mod's own biomes by name, any other by the vanilla tags. */
