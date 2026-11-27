@@ -1819,6 +1819,8 @@
   "rules.terrassic.dino_resistance.tip": "Divides the damage the creatures take. 2 = they last twice as long.",
   "rules.terrassic.dino_share": "Dinos in the normal world",
   "rules.terrassic.dino_share.tip": "Outside the Cretaceous biomes, the share of the animals that are dinosaurs; the rest is Minecraft's own fauna. 0.25 = one in four (three Minecraft animals for every dino). 1 = no limit.",
+  "rules.terrassic.far_ai_lod": "Lighter AI away from players",
+  "rules.terrassic.far_ai_lod.tip": "1 = creatures more than 64 blocks from every player choose what to do four times less often (eases the server; what they are already doing runs at the normal pace). 0 = always the normal pace.",
   "rules.terrassic.flyer_spawns": "Flyers",
   "rules.terrassic.flyer_spawns.tip": "Regional target of 4 flyers at density 1, replenished every 20 seconds. 0 disables sky replenishment.",
   "rules.terrassic.food_drain": "Food drain",

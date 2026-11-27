@@ -7,6 +7,7 @@
     "PlayerMixin",
     "NoiseGeneratorSettingsMixin",
     "MobMixin",
+    "GoalSelectorMixin",
     "ChunkMapMixin",
     "RecipeManagerMixin",
     "parts.LevelMixin",

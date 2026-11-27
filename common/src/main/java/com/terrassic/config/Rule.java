@@ -10,6 +10,7 @@ public enum Rule {
     OTHER_MODS_PREY("other_mods_prey", Tab.MODPACK, 0.0D, 0.0D, 1.0D, 1.0D),
     WILD_HUNT_PLAYERS("wild_hunt_players", Tab.MODPACK, 1.0D, 0.0D, 1.0D, 1.0D),
     SPARE_PETS("spare_pets", Tab.MODPACK, 0.0D, 0.0D, 1.0D, 1.0D),
+    FAR_AI_LOD("far_ai_lod", Tab.MODPACK, 1.0D, 0.0D, 1.0D, 1.0D),
     SPAWN_SAFE_RADIUS("spawn_safe_radius", Tab.MODPACK, 0.0D, 0.0D, 512.0D, 16.0D),
     PLAYER_DAMAGE("player_damage", Tab.GENERAL, 1.0D, 0.1D, 5.0D, 0.1D),
     STRUCTURE_DAMAGE("structure_damage", Tab.GENERAL, 1.0D, 0.0D, 5.0D, 0.1D),

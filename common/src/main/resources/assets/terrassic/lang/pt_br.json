@@ -1819,6 +1819,8 @@
   "rules.terrassic.dino_resistance.tip": "Divide o dano que as criaturas recebem. 2 = aguentam o dobro.",
   "rules.terrassic.dino_share": "Dinos no mundo normal",
   "rules.terrassic.dino_share.tip": "Fora dos biomas do Cretáceo, a parte dos animais que são dinossauros; o resto é a fauna do Minecraft. 0,25 = um em quatro (três bichos do Minecraft para cada dino). 1 = sem limite.",
+  "rules.terrassic.far_ai_lod": "IA leve longe dos jogadores",
+  "rules.terrassic.far_ai_lod.tip": "1 = bichos a mais de 64 blocos de todo jogador escolhem o que fazer 4 vezes menos (alivia o servidor; o que já estão fazendo segue no ritmo normal). 0 = sempre no ritmo normal.",
   "rules.terrassic.flyer_spawns": "Voadores",
   "rules.terrassic.flyer_spawns.tip": "Alvo regional de 4 voadores na densidade 1, com reposição a cada 20 segundos. 0 desliga a reposição do céu.",
   "rules.terrassic.food_drain": "Consumo de comida",

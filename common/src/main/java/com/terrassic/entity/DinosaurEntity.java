@@ -322,8 +322,15 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
         if (!level.isClientSide()) {
             // registered here and not in each registerGoals, so every species (generated or by hand) has it
             this.targetSelector.addGoal(4, new AggressiveStanceGoal(this));
+            // 1.11.2: the lighter AI far from every player (entity/ai/FarAi, rule far_ai_lod)
+            ((com.terrassic.entity.ai.FarAi.Holder) this.goalSelector).terrassic$setFarAi(this);
+            ((com.terrassic.entity.ai.FarAi.Holder) this.targetSelector).terrassic$setFarAi(this);
         }
     }
+
+    /** entity/ai/FarAi: when the distance to the players was last looked at, and whether they were all far. */
+    public long farAiCheckedAt = Long.MIN_VALUE / 2;
+    public boolean farAi;
 
     // ------------------------------------------------------------------ big walkers (v0.11)
     //
