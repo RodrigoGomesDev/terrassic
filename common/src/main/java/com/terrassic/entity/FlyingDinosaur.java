@@ -136,7 +136,15 @@ public abstract class FlyingDinosaur extends DinosaurEntity implements FlyingAni
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        FlyingPathNavigation nav = new FlyingPathNavigation(this, level);
+        // 1.11.2: the search remembered for a second and each block's type read once per search, as the walkers do
+        FlyingPathNavigation nav = new FlyingPathNavigation(this, level) {
+            @Override
+            protected net.minecraft.world.level.pathfinder.PathFinder createPathFinder(int maxVisitedNodes) {
+                this.nodeEvaluator = new com.terrassic.entity.ai.MemoFlyNodeEvaluator();
+                this.nodeEvaluator.setCanPassDoors(true);
+                return new com.terrassic.entity.ai.MemoPathFinder(this.nodeEvaluator, maxVisitedNodes);
+            }
+        };
         nav.setCanOpenDoors(false);
         nav.setCanFloat(true);
         nav.setCanPassDoors(true);

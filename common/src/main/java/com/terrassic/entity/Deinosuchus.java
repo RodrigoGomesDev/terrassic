@@ -126,7 +126,15 @@ public class Deinosuchus extends Crocodylian {
 
     @Override
     protected PathNavigation createNavigation(Level level) {
-        return new AmphibiousPathNavigation(this, level);
+        // 1.11.2: the search remembered for a second and each block's type read once per search, as the walkers do
+        return new AmphibiousPathNavigation(this, level) {
+            @Override
+            protected net.minecraft.world.level.pathfinder.PathFinder createPathFinder(int maxVisitedNodes) {
+                this.nodeEvaluator = new com.terrassic.entity.ai.MemoAmphibiousNodeEvaluator();
+                this.nodeEvaluator.setCanPassDoors(true);
+                return new com.terrassic.entity.ai.MemoPathFinder(this.nodeEvaluator, maxVisitedNodes);
+            }
+        };
     }
 
     @Override
