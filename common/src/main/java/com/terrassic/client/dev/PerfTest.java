@@ -206,14 +206,14 @@ public final class PerfTest {
         String name = "perf_" + seed;
         deleteTree(new File(mc.gameDirectory, "saves/" + name));
         GameRules rules = new GameRules();
-        rules.getRule(GameRules.RULE_DAYLIGHT).set(false, null);
+        rules.getRule(GameRules.RULE_DAYLIGHT).set("world".equals(scene()), null);
         rules.getRule(GameRules.RULE_WEATHER_CYCLE).set(false, null);
         LevelSettings settings = new LevelSettings(name, GameType.CREATIVE, false, Difficulty.NORMAL, true, rules,
                 WorldDataConfiguration.DEFAULT);
         ResourceKey<WorldPreset> preset = ResourceKey.create(Registries.WORLD_PRESET, new ResourceLocation("terrassic", "terrassic"));
         mc.createWorldOpenFlows().createFreshLevel(name, settings, new WorldOptions(seed, true, false),
                 access -> access.registryOrThrow(Registries.WORLD_PRESET).getHolderOrThrow(preset).value().createWorldDimensions());
-        REPORT.add("Terrassic performance: every active species in one place, fresh Terrassic world, seed " + seed);
+        REPORT.add("Terrassic performance, scene " + scene() + ", fresh Terrassic world, seed " + seed);
     }
 
     private static void deleteTree(File f) {
@@ -254,6 +254,13 @@ public final class PerfTest {
                 return -1;
             }
             gy = lv.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, cx, cz + 20);
+            if ("world".equals(scene())) {
+                command(mc, String.format(Locale.ROOT, "tp @s %d %d %d", cx, gy + 12, cz + 20));
+                command(mc, "time set " + env("TERRASSIC_PERF_TIME", "9000"));
+                REPORT.add(String.format(Locale.ROOT, "place %d %d %d (%s)", cx, gy, cz + 20,
+                        lv.getBiome(new BlockPos(cx, gy, cz + 20)).unwrapKey().map(k -> k.location().getPath()).orElse("?")));
+                return settle * 20;
+            }
             // a clearing for the herd (trees cut, ground levelled) and a pool for the swimmers beside it
             command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air", cx - 20, gy, cz + 4, cx + 20, gy + 30, cz + 44));
             command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d grass_block", cx - 20, gy - 1, cz + 4, cx + 20, gy - 1, cz + 44));
@@ -281,6 +288,14 @@ public final class PerfTest {
                         .add(key.toString());
                 probe.discard();
             }
+            if ("world".equals(scene())) {
+                REPORT.add("living world: nothing summoned, the ecosystem fills it");
+                return warmup * 20;
+            }
+            if ("tamed".equals(scene())) {
+                tamedPen(mc, land);
+                return warmup * 20;
+            }
             int n = 0;
             for (String id : land) {
                 for (int c = 0; c < count; c++, n++) {
@@ -302,6 +317,9 @@ public final class PerfTest {
             REPORT.add("at the start of the recording: " + census(mc));
             Screenshot.grab(mc.gameDirectory, "perf_scene_" + label() + ".png", mc.getMainRenderTarget(), msg -> {
             });
+            if (spark()) {
+                command(mc, "spark profiler start");
+            }
             recording = new Recording();
             recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
             recording.enable("jdk.GarbageCollection");
@@ -318,6 +336,9 @@ public final class PerfTest {
             cpuEnd = cpu(mc);
             ticks = mc.getSingleplayerServer().getTickCount() - tickStart;
             REPORT.add("at the end of the recording: " + census(mc));
+            if (spark()) {
+                command(mc, "spark profiler stop --save-to-file");
+            }
             alternateReport();
             try {
                 Path dir = new File(mc.gameDirectory, "perf").toPath();
@@ -330,8 +351,65 @@ public final class PerfTest {
             } catch (Exception e) {
                 org.slf4j.LoggerFactory.getLogger("terrassic").error("[perf] report", e);
             }
+            return spark() ? 200 : 1;     // spark writes its file
+        });
+        STEPS.add(mc -> {
             mc.stop();
             return 1;
+        });
+    }
+
+    /** crowd (default: every active species in one place), world (one player in a living world, the ecosystem
+     *  fills it; day turns to night during the recording) or tamed (40 tamed animals in a pen: sitting, following,
+     *  wandering, one ridden). Server optimisation package 1.11.2, docs/DESEMPENHO_1_11.md. */
+    private static String scene() {
+        return env("TERRASSIC_PERF_SCENE", "crowd");
+    }
+
+    private static boolean spark() {
+        return "1".equals(env("TERRASSIC_PERF_SPARK", "0"));
+    }
+
+    /** 40 tamed animals of the land species around the player, a third sitting, a third following, a third told to
+     *  wander; the player rides the first saddled one. Runs on the server thread. */
+    private static void tamedPen(Minecraft mc, List<String> land) {
+        MinecraftServer server = mc.getSingleplayerServer();
+        java.util.UUID id = mc.player.getUUID();
+        int total = Integer.parseInt(env("TERRASSIC_PERF_TAMED", "40"));
+        server.execute(() -> {
+            ServerLevel lv = server.overworld();
+            net.minecraft.server.level.ServerPlayer p = server.getPlayerList().getPlayer(id);
+            boolean ridden = false;
+            int sit = 0;
+            int follow = 0;
+            int wander = 0;
+            for (int n = 0; n < total; n++) {
+                EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.get(new ResourceLocation(land.get(n % land.size())));
+                Entity e = type.create(lv);
+                if (!(e instanceof DinosaurEntity d)) {
+                    continue;
+                }
+                d.moveTo(cx - 18 + (n % 10) * 4 + 0.5D, gy, cz + 8 + (n / 10) * 8 + 0.5D, 0, 0);
+                d.finalizeSpawn(lv, lv.getCurrentDifficultyAt(d.blockPosition()), net.minecraft.world.entity.MobSpawnType.COMMAND, null, null);
+                lv.addFreshEntity(d);
+                d.tameBy(p);
+                if (!ridden && d.isRideable() && !d.isBaby()) {
+                    d.setSaddled(true);
+                    d.setOrderedToSit(false);
+                    p.startRiding(d, true);
+                    ridden = true;
+                } else if (n % 3 == 0) {
+                    d.setOrderedToSit(true);
+                    sit++;
+                } else if (n % 3 == 1) {
+                    d.setOrderedToSit(false);
+                    follow++;
+                } else {
+                    d.wanderHere();
+                    wander++;
+                }
+            }
+            REPORT.add("tamed pen: " + total + " animals, " + sit + " sitting, " + follow + " following, " + wander + " wandering, ridden " + ridden);
         });
     }
 

@@ -44,14 +44,14 @@ class LocalServer:
         self._condition = threading.Condition()
         self._command_lock = threading.Lock()
 
-    def start(self, stage, timeout=360):
+    def start(self, stage, timeout=360, gradle_args=()):
         self.lines = []
         self.ready = False
         self.saved = False
         self.stopping = False
         self.ended = False
         self.log_path = self.directory / f"{stage}.log"
-        self.process = subprocess.Popen([str(self.source_root / "gradlew"), "-Dorg.gradle.jvmargs=-Xmx1G", "-I", str(self.init), f":{self.loader}:runServer",
+        self.process = subprocess.Popen([str(self.source_root / "gradlew"), "-Dorg.gradle.jvmargs=-Xmx1G", "-I", str(self.init), f":{self.loader}:runServer", *gradle_args,
                                          "--offline", "--no-daemon", "--console=plain"], cwd=self.source_root,
                                         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                         text=True, bufsize=1, start_new_session=True)
