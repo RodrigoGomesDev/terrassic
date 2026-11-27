@@ -1446,7 +1446,37 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
             this.partsRegistered = true;
             ((PartOwners) this.level()).terrassic$addPartOwner(this);
         }
+        if (!this.level().isClientSide() && !(this instanceof FlyingDinosaur) && this.samePose()) {
+            return;   // 1.11.2: nothing the parts follow has changed since the last two ticks: they are where they were
+        }
         this.placeParts(1.0F);
+    }
+
+    /** What the parts' places were last worked out from on the server (position, turns, layout, size). */
+    private final double[] partsPose = new double[9];
+    private int partsPoseSame;
+
+    /** Whether the pose is the one of the last placements (twice: the parts' "old" positions caught up as well). */
+    private boolean samePose() {
+        double[] p = this.partsPose;
+        double layout = this.isKnockedOut() || this.isSleeping() || this.isInSittingPose() ? 0.0D : this.isHeadDown() ? 1.0D : 2.0D;
+        double dead = this.deathTime;
+        if (p[0] == this.getX() && p[1] == this.getY() && p[2] == this.getZ() && p[3] == this.yBodyRot && p[4] == this.yHeadRot
+                && p[5] == this.getXRot() && p[6] == layout && p[7] == this.getScale() && p[8] == dead
+                && this.yBodyRotO == this.yBodyRot && this.yHeadRotO == this.yHeadRot && this.xRotO == this.getXRot()) {
+            return ++this.partsPoseSame > 2;
+        }
+        p[0] = this.getX();
+        p[1] = this.getY();
+        p[2] = this.getZ();
+        p[3] = this.yBodyRot;
+        p[4] = this.yHeadRot;
+        p[5] = this.getXRot();
+        p[6] = layout;
+        p[7] = this.getScale();
+        p[8] = dead;
+        this.partsPoseSame = 0;
+        return false;
     }
 
     /** Puts the parts where the model is drawn at this point between two ticks (1 = the tick itself; the client calls
