@@ -226,6 +226,12 @@ public final class PerfTest {
         f.delete();
     }
 
+    /** Spark's commands from the server console (op level 4, its answers in the log), not from the player. */
+    static void serverCommand(Minecraft mc, String c) {
+        MinecraftServer server = mc.getSingleplayerServer();
+        server.execute(() -> server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), c));
+    }
+
     private static void command(Minecraft mc, String c) {
         mc.player.connection.sendCommand(c);
     }
@@ -262,7 +268,9 @@ public final class PerfTest {
                 return settle * 20;
             }
             // a clearing for the herd (trees cut, ground levelled) and a pool for the swimmers beside it
-            command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air", cx - 20, gy, cz + 4, cx + 20, gy + 30, cz + 44));
+            // two halves: one fill takes at most 32768 blocks
+            command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air", cx - 20, gy, cz + 4, cx + 20, gy + 15, cz + 44));
+            command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d air", cx - 20, gy + 16, cz + 4, cx + 20, gy + 30, cz + 44));
             command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d grass_block", cx - 20, gy - 1, cz + 4, cx + 20, gy - 1, cz + 44));
             command(mc, String.format(Locale.ROOT, "fill %d %d %d %d %d %d water", cx + 8, gy - 4, cz + 30, cx + 20, gy - 1, cz + 44));
             command(mc, String.format(Locale.ROOT, "tp @s %d %d %d facing %d %d %d", cx, gy + 10, cz - 4, cx, gy, cz + 24));
@@ -318,7 +326,7 @@ public final class PerfTest {
             Screenshot.grab(mc.gameDirectory, "perf_scene_" + label() + ".png", mc.getMainRenderTarget(), msg -> {
             });
             if (spark()) {
-                command(mc, "spark profiler start");
+                serverCommand(mc, "spark profiler start");
             }
             recording = new Recording();
             recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
@@ -337,7 +345,7 @@ public final class PerfTest {
             ticks = mc.getSingleplayerServer().getTickCount() - tickStart;
             REPORT.add("at the end of the recording: " + census(mc));
             if (spark()) {
-                command(mc, "spark profiler stop --save-to-file");
+                serverCommand(mc, "spark profiler stop --save-to-file");
             }
             alternateReport();
             try {

@@ -284,7 +284,7 @@ public final class GenPerfTest {
         COUNTS.clear();
         PACKETS.clear();
         if ("1".equals(env("TERRASSIC_GENPERF_SPARK", "0"))) {
-            mc.player.connection.sendCommand("spark profiler start --thread *");
+            PerfTest.serverCommand(mc, "spark profiler start --thread *");
         }
         recording = new Recording();
         recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));
@@ -307,7 +307,7 @@ public final class GenPerfTest {
         MinecraftServer server = mc.getSingleplayerServer();
         int ticks = server.getTickCount() - tickStart;
         if ("1".equals(env("TERRASSIC_GENPERF_SPARK", "0"))) {
-            mc.player.connection.sendCommand("spark profiler stop --save-to-file");
+            PerfTest.serverCommand(mc, "spark profiler stop --save-to-file");
         }
         REPORT.add("at the end: " + census(server));
         REPORT.add(String.format(Locale.ROOT, "window %.1f s, %d server ticks (%.1f TPS), flown %.0f blocks in %d flight ticks (%d waiting for the ground %d blocks ahead) = %.1f blocks/s",
