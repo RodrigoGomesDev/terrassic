@@ -2262,6 +2262,12 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
         }
     }
 
+    /** 1.11.2: the winner of a duel leaves this beaten rival alone for two minutes (as {@link #submitTo} does). */
+    public void spareBeaten(LivingEntity beaten) {
+        this.sparedBeaten = beaten.getUUID();
+        this.sparedBeatenUntil = this.tickCount + 2400;
+    }
+
     /** Beaten: it drops the head and tail, turns away and runs; the winner lets it go and roars. */
     private void submitTo(DinosaurEntity rival) {
         triggerAnim(ACTION_CONTROLLER, "submit");

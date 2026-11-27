@@ -179,6 +179,13 @@ public class DuelGoal extends Goal {
             this.mob.setLastHurtByMob(null);
         }
         this.mob.setTarget(null);
+        // 1.11.2 (found measuring the server, docs/DESEMPENHO_1_11.md): another goal put the beaten one back as its
+        // target every tick before this goal was asked whether to go on, so the duel never ended and it let it go
+        // twenty times a second (a log line each) for minutes. Now the duel ends here and the target goals leave the
+        // beaten one alone for the same two minutes as after a surrender
+        this.mob.spareBeaten(t);
+        this.rival = null;
+        this.mob.setDueling(false);
         LOG.info("[duel] {} lets the beaten {} go ({}/{})", this.mob.speciesId(),
                 t instanceof DinosaurEntity d ? d.speciesId() : t.getType().toShortString(), Math.round(t.getHealth()), Math.round(t.getMaxHealth()));
     }
