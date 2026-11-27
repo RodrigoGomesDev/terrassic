@@ -745,11 +745,19 @@ derrubava o TPS para 19); no mundo normal o mod já estava abaixo de 1% desde a 
 
 - Regressão de comportamento completa (`TERRASSIC_BEHAVIOR_SPECIES=regressao`, código final): **259 de 261**. As duas
   falhas são as instáveis conhecidas perto do limite: "caminho tyrannosaurus" (não chegou em 30 s entre os pilares) e
-  "manada junta" (espalhamento 14,0). Repetidas as fases `paths,herdmove`: ver abaixo. Os 11 duelos passaram, e o
+  "manada junta" (espalhamento 14,0). Repetidas: "manada junta" passou (7,0, igual à 1.9.5). A fase `paths` (40 blocos
+  entre pilares, 30 s) rodou mais 2 vezes no código final e 1 no de antes: no final falhou um bicho diferente a cada
+  rodada (Tiranossauro 1ª, Tricerátops 2ª, Edmontossauro 3ª), cada um chegando nas outras (17-25 s); no de antes os
+  quatro chegaram (15-21 s). É a fase instável já anotada em 17/11 e 20/11 (mesmos bichos, mesmos tempos perto do
+  limite); nenhuma mudança deste pacote mexe em quem anda (a memória de busca dos terrestres não mudou, a física pulada
+  só vale com a navegação parada e a IA leve só a 64+ blocos, e a câmera do teste fica a ~40). Vale olhar de novo se
+  repetir. Os 11 duelos passaram, e o
   "solta o vencido" aparece 17 vezes na bateria inteira (uma por duelo vencido, sem laço).
 - `Playtest` (mundo real): **96 de 96**, sem exceção do mod, 0 "Unable to find animation".
 - `./gradlew build` (Fabric e Forge, com as regressões de pesquisa) e `python3 -B tools/validation/check_project.py`:
   passaram (0 erros).
+- Forge: servidor dedicado do código final, mundo Terrassic, 2 jogadores de protocolo, 2 min com 29-33 bichos
+  (`server_perf.py --loader forge`): o mixin do seletor de objetivos aplica, sem exceção, MSPT 2,7.
 
 ### O que precisa do Rodrigo
 
