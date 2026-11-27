@@ -301,6 +301,9 @@ public final class PerfTest {
                 return warmup * 20;
             }
             if ("tamed".equals(scene())) {
+                // only the tamed ones: no ecosystem around the pen, the wild ones that came already taken away
+                command(mc, "gamerule doMobSpawning false");
+                command(mc, "kill @e[type=!player]");
                 tamedPen(mc, land);
                 return warmup * 20;
             }
