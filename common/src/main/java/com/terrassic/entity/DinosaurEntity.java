@@ -4594,6 +4594,9 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
     /** The rider drives; on a platform only the owner does, wherever they sit (nobody aboard = the animal walks itself). */
     @Override
     public LivingEntity getControllingPassenger() {
+        if (!this.isVehicle()) {
+            return null;   // 1.11.2: asked several times a tick; with nobody on its back, no synced data is read
+        }
         if (this.isSaddled()) {
             for (Entity e : this.getPassengers()) {
                 if (e instanceof Player player && (!this.isPlatform() || this.isOwnedBy(player))) {
