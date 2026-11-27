@@ -299,7 +299,7 @@ public final class GenPerfTest {
         COUNTS.clear();
         PACKETS.clear();
         if ("1".equals(env("TERRASSIC_GENPERF_SPARK", "0"))) {
-            PerfTest.serverCommand(mc, "spark profiler start --thread *");
+            PerfTest.serverCommand(mc, "spark profiler start --force-java-sampler --thread *");
         }
         recording = new Recording();
         recording.enable("jdk.ExecutionSample").withPeriod(Duration.ofMillis(10));

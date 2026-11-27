@@ -329,7 +329,7 @@ public final class PerfTest {
             Screenshot.grab(mc.gameDirectory, "perf_scene_" + label() + ".png", mc.getMainRenderTarget(), msg -> {
             });
             if (spark()) {
-                serverCommand(mc, "spark profiler start");
+                serverCommand(mc, "spark profiler start --force-java-sampler");
             }
             GenPerfTest.startCounting(mc);
             recording = new Recording();

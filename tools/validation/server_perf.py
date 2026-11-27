@@ -85,7 +85,7 @@ def main():
             cur = len(server.lines)
             server.command("jfr start")
             wait_line(server, cur, "JFR profiling started")
-            server.command("spark profiler start")
+            server.command("spark profiler start --force-java-sampler")
             t0 = time.monotonic()
             wait_seconds(args.duration, clients)
             cur = len(server.lines)
