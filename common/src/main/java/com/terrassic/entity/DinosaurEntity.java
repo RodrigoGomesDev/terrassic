@@ -42,6 +42,8 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.stats.Stats;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.TagKey;
+import net.minecraft.world.level.material.Fluid;
 import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.Difficulty;
@@ -4644,6 +4646,37 @@ public abstract class DinosaurEntity extends TamableAnimal implements GeoEntity,
             return false;
         }
         return true;
+    }
+
+    /**
+     * 1.11.2 (docs/DESEMPENHO_1_11.md, "Pacote de otimização 1.11.2: servidor"), the same rule as the skipped movement:
+     * between the full checks (one tick in {@link #STILL_CHECK}), an animal that stood still on dry ground last tick
+     * does not scan the blocks of its body for water and lava (twice a tick, every block its box touches: 80 and more
+     * for a big one) nor its eyes for a wall. Water flowing in or a block put into its head is seen at the next full
+     * check, half a second at most, as fire, cactus and plates already are; anything that moves it wakes it first.
+     */
+    private boolean stillBetweenChecks() {
+        return STILL_PHYSICS && this.stillTicks >= STILL_AFTER && (this.tickCount + this.getId()) % STILL_CHECK != 0
+                && !this.level().isClientSide() && !this.wasTouchingWater && this.hurtTime == 0;
+    }
+
+    private boolean stillInWall;
+
+    @Override
+    public boolean updateFluidHeightAndDoFluidPushing(TagKey<Fluid> fluid, double push) {
+        if (this.stillBetweenChecks()) {
+            return false;   // it was in none when it stopped, and nothing has moved it since
+        }
+        return super.updateFluidHeightAndDoFluidPushing(fluid, push);
+    }
+
+    @Override
+    public boolean isInWall() {
+        if (this.stillBetweenChecks()) {
+            return this.stillInWall;
+        }
+        this.stillInWall = super.isInWall();
+        return this.stillInWall;
     }
 
     @Override
