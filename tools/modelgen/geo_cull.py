@@ -277,6 +277,15 @@ def after_build(sid):
         # only when this process wrote the geo (a preview that only reads it leaves it alone)
         if os.path.exists(path) and os.path.getmtime(path) >= start - 1:
             cull_species(sid)
+        # 1.11.2: the animation.json this build wrote loses the keys the eye cannot miss (anim_thin.py)
+        anim = os.path.join(os.path.dirname(os.path.abspath(__file__)), "anim_thin.py")
+        apath = os.path.join(GEO_DIR, "..", "animations", "entity", sid + ".animation.json")
+        if os.path.exists(apath) and os.path.getmtime(apath) >= start - 1:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("anim_thin", anim)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mod.after_build(sid)
     atexit.register(run)
 
 

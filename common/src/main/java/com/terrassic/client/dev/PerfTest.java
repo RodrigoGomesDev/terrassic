@@ -363,7 +363,7 @@ public final class PerfTest {
                 if (!"terrassic".equals(key.getNamespace()) || !Eras.active(key.getPath())) {
                     continue;
                 }
-                Entity probe = type.create(lv);
+                Entity probe = type.create(mc.level);   // the client level: the server one's random is the server thread's
                 if (!(probe instanceof DinosaurEntity)) {
                     continue;
                 }
