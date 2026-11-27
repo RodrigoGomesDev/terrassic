@@ -3,7 +3,6 @@ package com.terrassic.client.dev;
 import com.terrassic.client.LeanGeoRenderer;
 import com.terrassic.config.Eras;
 import com.terrassic.entity.DinosaurEntity;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -73,7 +72,7 @@ public final class DrawBench {
         if (!"1".equals(System.getenv("TERRASSIC_DRAWBENCH"))) {
             return;
         }
-        ClientTickEvent.CLIENT_POST.register(DrawBench::tick);
+        com.terrassic.client.ClientTickHub.post(DrawBench::tick);
         plan();
     }
 

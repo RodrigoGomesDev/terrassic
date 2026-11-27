@@ -12,8 +12,6 @@ import com.mojang.blaze3d.vertex.VertexFormat;
 import com.terrassic.leap.LeapNetwork;
 import com.terrassic.leap.LeapRegistry;
 import com.terrassic.research.Objective;
-import dev.architectury.event.events.client.ClientGuiEvent;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.networking.NetworkManager;
 import dev.architectury.registry.client.level.entity.EntityRendererRegistry;
 import net.minecraft.client.Minecraft;
@@ -88,8 +86,8 @@ public final class LeapClient {
             boolean unstable = buf.readBoolean();
             context.queue(() -> startFlash(unstable));
         });
-        ClientTickEvent.CLIENT_POST.register(LeapClient::tick);
-        ClientGuiEvent.RENDER_HUD.register(LeapClient::renderFlash);
+        com.terrassic.client.ClientTickHub.post(LeapClient::tick);
+        com.terrassic.client.ClientTickHub.hud(LeapClient::renderFlash);
         EntityRendererRegistry.register(LeapRegistry.RIFT_TYRANT, ctx -> new DinosaurRenderer<>(ctx, "tyrannosaurus",
                 com.terrassic.entity.Tyrannosaurus.MODEL_SCALE, com.terrassic.entity.Tyrannosaurus.SHADOW * com.terrassic.leap.RiftTyrant.SIZE));
         EntityRendererRegistry.register(LeapRegistry.METEOR, MeteorRenderer::new);

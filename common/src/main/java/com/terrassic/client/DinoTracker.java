@@ -4,9 +4,7 @@ import com.terrassic.client.ui.AmberHud;
 import com.terrassic.client.ui.TerrassicPalette;
 import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.network.TamedNetwork;
-import dev.architectury.event.events.client.ClientGuiEvent;
 import dev.architectury.event.events.client.ClientPlayerEvent;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.networking.NetworkManager;
 import io.netty.buffer.Unpooled;
 import net.minecraft.client.Minecraft;
@@ -53,8 +51,8 @@ public final class DinoTracker {
             CompoundTag tag = buf.readNbt();
             context.queue(() -> receive(tag));
         });
-        ClientGuiEvent.RENDER_HUD.register(DinoTracker::render);
-        ClientTickEvent.CLIENT_POST.register(DinoTracker::tick);
+        com.terrassic.client.ClientTickHub.hud(DinoTracker::render);
+        com.terrassic.client.ClientTickHub.post(DinoTracker::tick);
         ClientPlayerEvent.CLIENT_PLAYER_QUIT.register(player -> {
             tracked = null;
             live = null;

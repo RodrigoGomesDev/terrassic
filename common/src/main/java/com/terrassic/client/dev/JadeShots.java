@@ -2,7 +2,6 @@ package com.terrassic.client.dev;
 
 import com.terrassic.client.ClientConfig;
 import com.terrassic.client.HudOptionsScreen;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 
@@ -33,7 +32,7 @@ public final class JadeShots {
         if (!"1".equals(System.getenv("TERRASSIC_JADE_SHOTS"))) {
             return;
         }
-        ClientTickEvent.CLIENT_POST.register(JadeShots::tick);
+        com.terrassic.client.ClientTickHub.post(JadeShots::tick);
         plan();
     }
 

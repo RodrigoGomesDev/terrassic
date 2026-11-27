@@ -2,7 +2,6 @@ package com.terrassic.client;
 
 import com.terrassic.entity.Alphas;
 import com.terrassic.entity.DinosaurEntity;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.ParticleStatus;
 import net.minecraft.util.Mth;
@@ -33,7 +32,7 @@ public final class AlphaAura {
     }
 
     static void init() {
-        ClientTickEvent.CLIENT_POST.register(AlphaAura::tick);
+        com.terrassic.client.ClientTickHub.post(AlphaAura::tick);
     }
 
     private static void tick(Minecraft mc) {

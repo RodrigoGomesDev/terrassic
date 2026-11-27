@@ -6,9 +6,7 @@ import com.terrassic.client.ui.TerrassicPalette;
 import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.item.FieldLensItem;
 import com.terrassic.network.LensNetwork;
-import dev.architectury.event.events.client.ClientGuiEvent;
 import dev.architectury.event.events.client.ClientPlayerEvent;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.networking.NetworkManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -60,9 +58,9 @@ public final class LensOverlay {
                 info = tag;
             });
         });
-        ClientTickEvent.CLIENT_POST.register(LensOverlay::tick);
+        com.terrassic.client.ClientTickHub.post(LensOverlay::tick);
         ClientPlayerEvent.CLIENT_PLAYER_JOIN.register(player -> info = null);
-        ClientGuiEvent.RENDER_HUD.register(LensOverlay::render);
+        com.terrassic.client.ClientTickHub.hud(LensOverlay::render);
     }
 
     private static void tick(Minecraft mc) {

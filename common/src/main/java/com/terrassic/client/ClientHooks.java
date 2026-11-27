@@ -6,7 +6,6 @@ import com.terrassic.network.RulesNetwork;
 import com.terrassic.research.Knowledge;
 import dev.architectury.event.events.client.ClientGuiEvent;
 import dev.architectury.event.events.client.ClientPlayerEvent;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.networking.NetworkManager;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.Tooltip;
@@ -93,7 +92,7 @@ public final class ClientHooks {
                         b -> Minecraft.getInstance().setScreen(new HudOptionsScreen(screen)), false, false, false));
             }
         });
-        ClientTickEvent.CLIENT_POST.register(mc -> {
+        com.terrassic.client.ClientTickHub.post(mc -> {
             if (introPending && mc.player != null && mc.level != null && mc.screen == null) {
                 introPending = false;
                 mc.setScreen(new IntroScreen());

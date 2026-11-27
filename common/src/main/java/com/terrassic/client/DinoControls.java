@@ -5,7 +5,6 @@ import com.terrassic.entity.ApexTheropod;
 import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.entity.FlyingDinosaur;
 import com.terrassic.network.DinoNetwork;
-import dev.architectury.event.events.client.ClientTickEvent;
 import dev.architectury.networking.NetworkManager;
 import dev.architectury.registry.client.keymappings.KeyMappingRegistry;
 import net.minecraft.client.KeyMapping;
@@ -52,7 +51,7 @@ public final class DinoControls {
         KeyMappingRegistry.register(WHISTLE);
         KeyMappingRegistry.register(MY_DINOS);
         // before vanilla reads the keys of this tick, so the clicks taken here never reach it
-        ClientTickEvent.CLIENT_PRE.register(DinoControls::tick);
+        com.terrassic.client.ClientTickHub.pre(DinoControls::tick);
     }
 
     private static void tick(Minecraft mc) {

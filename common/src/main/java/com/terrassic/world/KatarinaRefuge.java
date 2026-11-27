@@ -8,7 +8,6 @@ import com.terrassic.registry.ModItems;
 import dev.architectury.event.CompoundEventResult;
 import dev.architectury.event.EventResult;
 import dev.architectury.event.events.common.InteractionEvent;
-import dev.architectury.event.events.common.TickEvent;
 import com.terrassic.research.Research;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
@@ -52,11 +51,11 @@ public final class KatarinaRefuge {
         InteractionEvent.RIGHT_CLICK_ITEM.register(KatarinaRefuge::useLens);
         // without the story mode (config/Story) the house stays as a place in the world and Mate can still be adopted,
         // but the lens does not point to it and its advancements are not given
-        TickEvent.SERVER_LEVEL_POST.register(KatarinaRefuge::visit);
+        // the visit check is called by world/TickHub
     }
 
     /** Every 2 s: players standing in the River House get the advancement "River House". */
-    private static void visit(ServerLevel level) {
+    static void visit(ServerLevel level) {
         if (level.getGameTime() % 40 != 0 || level.players().isEmpty() || !Story.enabled()) {
             return;
         }

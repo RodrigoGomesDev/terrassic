@@ -6,8 +6,6 @@ import com.terrassic.client.ui.TerrassicPalette;
 import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.entity.PredatorDinosaur;
 import com.terrassic.item.FieldLensItem;
-import dev.architectury.event.events.client.ClientGuiEvent;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -48,8 +46,8 @@ public final class DinoNameplate {
     }
 
     public static void init() {
-        ClientTickEvent.CLIENT_POST.register(DinoNameplate::tick);
-        ClientGuiEvent.RENDER_HUD.register(DinoNameplate::render);
+        com.terrassic.client.ClientTickHub.post(DinoNameplate::tick);
+        com.terrassic.client.ClientTickHub.hud(DinoNameplate::render);
     }
 
     /** The frame's projection and camera, kept for drawing the plate over the animal (LevelRendererMixin). */

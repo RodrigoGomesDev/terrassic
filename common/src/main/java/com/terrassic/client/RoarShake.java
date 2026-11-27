@@ -2,7 +2,6 @@ package com.terrassic.client;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
-import dev.architectury.event.events.client.ClientTickEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
@@ -21,7 +20,7 @@ public final class RoarShake {
     }
 
     static void init() {
-        ClientTickEvent.CLIENT_POST.register(mc -> {
+        com.terrassic.client.ClientTickHub.post(mc -> {
             amplitude = amplitude < 0.02F ? 0.0F : amplitude * 0.82F;
             alphaSteps(mc);
         });

@@ -3,7 +3,6 @@ package com.terrassic.client.dev;
 import com.terrassic.config.Eras;
 import com.terrassic.entity.DinosaurEntity;
 import com.terrassic.entity.SwimmingDinosaur;
-import dev.architectury.event.events.client.ClientTickEvent;
 import jdk.jfr.Recording;
 import jdk.jfr.consumer.RecordedEvent;
 import jdk.jfr.consumer.RecordedFrame;
@@ -167,7 +166,7 @@ public final class PerfTest {
         if (!"1".equals(System.getenv("TERRASSIC_PERF"))) {
             return;
         }
-        ClientTickEvent.CLIENT_POST.register(PerfTest::tick);
+        com.terrassic.client.ClientTickHub.post(PerfTest::tick);
         plan();
     }
 
