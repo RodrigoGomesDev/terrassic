@@ -54,6 +54,9 @@ def main():
     table = ast.literal_eval(assignment(server.source_root / "tools/javagen/gen_resources.py", "SPECIES"))
     tag.write_text(json.dumps({"values": [f"terrassic:{n}" for n in sorted(table)]}))
     (pack / "pack.mcmeta").write_text(json.dumps({"pack": {"pack_format": 15, "description": "perf"}}))
+    # spark's background profiler (on by default) makes "profiler start" stop it first and then start nothing
+    (server.directory / "config" / "spark").mkdir(parents=True, exist_ok=True)
+    (server.directory / "config" / "spark" / "config.json").write_text(json.dumps({"backgroundProfiler": False}))
     print(f"{args.label}: {revision[:10]} in {server.directory}", flush=True)
     clients = []
     result = {"label": args.label, "revision": revision, "players": args.players, "world": args.world}
