@@ -30,7 +30,8 @@
     "client.BlowgunMouthMixin",
     "client.PartHitboxMixin",
     "client.PartFrameMixin",
-    "client.HatsHeadMixin"
+    "client.HatsHeadMixin",
+    "client.AnimationControllerMixin"
   ],
   "injectors": {
     "defaultRequire": 1
