@@ -78,6 +78,7 @@ def main():
                 server.command(f"gamemode creative {c.name}")
                 server.command(f"spreadplayers {x} {z} 0 8 false {c.name}")
                 wait_seconds(3, clients)
+            server.command("spark")   # spark swallows the first command it gets (its lazy start)
             print(f"{args.label}: warm-up {args.warmup} s", flush=True)
             wait_seconds(args.warmup, clients)
             result["dinosaurs_start"] = dinosaur_count(server)

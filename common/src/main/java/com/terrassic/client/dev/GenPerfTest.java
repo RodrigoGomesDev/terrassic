@@ -143,6 +143,9 @@ public final class GenPerfTest {
                 mc.player.connection.sendCommand("time set 6000");
                 phase = 1;
                 wait = 20 * Integer.parseInt(env("TERRASSIC_GENPERF_WARMUP", "30"));
+                if ("1".equals(env("TERRASSIC_GENPERF_SPARK", "0"))) {
+                    PerfTest.serverCommand(mc, "spark");   // spark swallows its first command
+                }
             }
             case 1 -> {
                 start(mc);

@@ -325,6 +325,13 @@ public final class PerfTest {
             return warmup * 20;
         });
         STEPS.add(mc -> {
+            // spark swallows the first command it gets (its lazy start): a harmless one first, the profiler 5 s later
+            if (spark()) {
+                serverCommand(mc, "spark");
+            }
+            return 100;
+        });
+        STEPS.add(mc -> {
             REPORT.add("at the start of the recording: " + census(mc));
             Screenshot.grab(mc.gameDirectory, "perf_scene_" + label() + ".png", mc.getMainRenderTarget(), msg -> {
             });
