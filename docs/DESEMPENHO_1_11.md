@@ -1031,3 +1031,123 @@ Validação no Fabric:
   289 ms de pausa, heap depois do GC no fim 1.324 MB; mod na pilha: 78% da thread de render, 43% da do servidor.
 - NeoForge, cliente gráfico (`PerfTest`, 40 s): 117 bichos, 94,0 fps, 134 MB/s na thread de render, sem crash nem exceção.
 - `./gradlew build` (Fabric e NeoForge) e `check_project.py`: passaram. Jars: 25,75 MB (Fabric), 25,81 MB (NeoForge).
+
+## Architectury (1.11.2)
+
+Relato: no Spark dos jogadores o "Architectury" aparece com carga alta. O Spark põe na conta de um mod todo o tempo
+abaixo de um quadro dele, então tudo o que o nosso código fazia dentro de um evento do Architectury contava para ele;
+e o despacho do Architectury (`EventFactory`, um `Proxy` com `MethodHandle.invokeWithArguments` por ouvinte e por
+chamada) custa e aloca. Branch `perf/architectury`.
+
+### Como medir
+
+As mesmas cenas das seções anteriores, 2 rodadas antes (cópia congelada de `dc8bcfc7` em `build/base`) e 2 depois,
+alternadas, volume 0, dentro de `caffeinate -dimsu`: `PerfTest` `dense` (60 s), `tamed` (60 s), `world` (120 s de
+aquecimento + 240 s) e `GenPerfTest` com `-PepicTerrain` (mundo normal, 150 s de voo). O Spark de dev (`-Pspark`)
+carregou de novo mas o `profiler start` não respondeu (como antes), então a atribuição é a do Spark feita no JFR:
+"na pilha" = amostras da thread com um quadro daquela fonte. `genperf_report.py` agora imprime também
+"Architectury: despacho X%, ouvintes nossos Y%" (Architectury na pilha sem / com um quadro nosso acima dele).
+Os contadores de evento do `GenPerfTest` (um ouvinte a mais em cada evento) só entram com `TERRASSIC_GENPERF_COUNT=1`
+(nas duas cópias), para não medirem despacho deles mesmos. Carga da máquina: outro agente e o Chrome dividiam a
+máquina (carga 3 a 25 entre as rodadas); as amostras do servidor nas cenas curtas são poucas (200-1.100).
+
+### O que era
+
+Em todas as cenas o Architectury na pilha já era pequeno (0,2-1,5% da thread do servidor, 0,3-1,3% da de render),
+porque a 1.12 tirou as esperas de chunk que o `EcoSpawner` fazia dentro do `SERVER_LEVEL_POST`. Separado:
+
+- **despacho dos eventos de tick + nossos ouvintes debaixo dele**: 0-1,0% do servidor (o maior na geração: 0,5% de
+  despacho + 0,3-0,5% do `EcoSpawner.tick` e dos outros), 0,1-1,2% do render (`DinoNameplate`, `TerrassicHud`,
+  `RoarShake`, `LeapClient` e o próprio laço do `EventHandlerImpl` em cada um dos 16 `CLIENT_POST`);
+- **`EntityHooksImpl$1.onMove`** (o resto, 0,1-1,1%): no Fabric o Architectury embrulha o `EntityInLevelCallback` de
+  TODA entidade para disparar `EntityEvent.ENTER_SECTION`; o trabalho que aparece debaixo dele é o do vanilla
+  (`EntitySection.remove`, mudar a entidade de seção). Cresce com bichos andando, mas não é código nosso nem despacho
+  de ouvinte nosso; tirar o embrulho dos nossos bichos esconderia o `ENTER_SECTION` deles de outros mods, então ficou;
+- o resto, isolado: `NaturalSpawner` (gancho de spawn do Architectury), `RegistrySupplier.get` chamado pelo nosso
+  código, `EntityEvent.ADD`/`LIVING_HURT` (um ouvinte nosso cada).
+
+Os ouvintes por tick já saíam cedo (lidos um a um): `Research` (avistamento, a cada 20 ticks por jogador),
+`EcoSpawner` (cada jogador na vez dele, 1 em 40 ticks), `KatarinaRefuge` (1 em 40 ticks, só com a história),
+`RiftStorm` (só o Overworld; a procura de bichos só em mundo que já teve tempestade), `RulesNetwork` (1 em 40),
+`Leap` (só com salto pendente). O `EcoSpawner` alocava uma lista por nível a cada tick.
+
+### O que mudou
+
+- `world/TickHub`: os ticks do servidor num lugar só, chamados por mixin no FIM dos métodos de tick do jogo
+  (`mixin/TickHubMixin`: `ServerLevel.tick`; `mixin/ServerTickHubMixin`: `MinecraftServer.tickServer`;
+  `mixin/PlayerTickHubMixin`: `Player.tick`, só `ServerPlayer`), o mesmo ponto onde o Fabric (`END_WORLD_TICK`,
+  `END_SERVER_TICK`) e o Forge (`LevelTickEvent`/`ServerTickEvent`/`PlayerTickEvent` END) disparam os deles. Ordem fixa,
+  a do registro antigo: nível = `KatarinaRefuge.visit`, `RiftStorm.tick`, `EcoSpawner.tick`; servidor = `Leap.tick`,
+  `RulesNetwork.watchPermissions`; jogador = `Research.onPlayerTick`. Os três ouvintes de `LIVING_DEATH` (`RiftStorm`,
+  `Research`, `DinosaurEntity`) viraram UM ouvinte do Architectury (morte é rara; no Forge outro mod pode cancelar o
+  evento antes de nós, e um mixin não veria isso).
+- `client/ClientTickHub`: `CLIENT_PRE`/`CLIENT_POST` chamados por `mixin/client/ClientTickHubMixin` (início e fim de
+  `Minecraft.tick`, os pontos do Fabric e do Forge), num laço sobre um vetor, na ordem do registro antigo; os de
+  `client/dev` continuam entrando só com a variável de ambiente deles. Os 6 `RENDER_HUD` passam por UM ouvinte do
+  Architectury (o HUD continua desenhado no ponto do loader).
+- `EcoSpawner.tick`: conta quem está na vez sem alocar e só então lê a regra e monta a lista.
+
+**Por que mixin e não o evento nativo de cada loader (`@ExpectPlatform`)**: o evento nativo tira o Architectury mas
+põe o Fabric API (`ServerTickEvents`) ou o barramento do Forge na pilha, e o Spark passa a culpar eles; com o mixin a
+pilha fica só vanilla + Terrassic. É um código só para os dois loaders (e serve igual no NeoForge da 1.21.1), e os
+pontos são `TAIL` de métodos com um único `return` (conferido no bytecode do 1.20.1). Os eventos raros
+(`EntityEvent.ADD`, `LIVING_HURT`, `BlockEvent.PLACE`, `LootEvent`, comandos, entrada de jogador) ficaram no
+Architectury: um ouvinte nosso cada, disparam poucas vezes.
+
+### Antes e depois
+
+"Arch" = Architectury na pilha; "tick+ouvintes" = despacho dos eventos de tick e nossos ouvintes debaixo do
+Architectury; "onMove" = o embrulho de entidade do Architectury (trabalho vanilla); "Terrassic" = Terrassic na pilha.
+Thread do servidor:
+
+| Cena | Rodada | Arch | tick+ouvintes | onMove | Terrassic |
+|---|---|---:|---:|---:|---:|
+| dense | antes 1 / 2 | 1,06% / 0,52% | 0,00% / 0,17% | 1,06% / 0,17% | 51,1% / 52,3% |
+| dense | depois 1 / 2 | 1,49% / 0,57% | 0,00% / 0,00% | 1,30% / 0,57% | 46,4% / 48,2% |
+| tamed | antes 1 / 2 | 0,94% / 0,31% | 0,00% / 0,31% | 0,47% / 0,00% | 35,4% / 14,7% |
+| tamed | depois 1 / 2 | 1,39% / 0,00% | 0,00% / 0,00% | 0,93% / 0,00% | 46,3% / 39,4% |
+| world | antes 1 / 2 | 0,22% / 0,32% | 0,14% / 0,26% | 0,07% / 0,06% | 24,8% / 22,2% |
+| world | depois 1 / 2 | 0,32% / 0,18% | 0,05% / 0,00% | 0,18% / 0,18% | 23,1% / 18,6% |
+| geração (Epic Terrain) | antes 1 / 2 | 1,46% / 0,85% | 1,04% / 0,66% | 0,31% / 0,19% | 5,3% / 1,5% |
+| geração (Epic Terrain) | depois 1 / 2 | 0,36% / 0,00% | 0,00% / 0,00% | 0,27% / 0,00% | 3,4% / 1,0% |
+
+Thread de render (cliente):
+
+| Cena | antes 1 / 2: Arch (tick+ouvintes) | depois 1 / 2: Arch (tick+ouvintes) |
+|---|---|---|
+| dense | 0,58% (0,10%) / 0,84% (0,67%) | 1,97% (0,00%) / 0,77% (0,00%) |
+| tamed | 0,65% (0,21%) / 0,52% (0,46%) | 0,51% (0,00%) / 0,42% (0,00%) |
+| world | 0,28% (0,13%) / 0,56% (0,32%) | 0,15% (0,02%) / 0,25% (0,00%) |
+| geração | 0,81% (0,68%) / 1,28% (1,14%) | 0,38% (0,00%) / 0,12% (0,00%) |
+
+Relógio de parede da thread do servidor na geração (o que o amostrador do Spark vê): Architectury 0,6% / 0,7% antes,
+0,6% / 0,2% depois; Terrassic 1,6% / 0,6% antes, 1,5% / 0,4% depois. O TPS ficou em 20 nas quatro.
+
+O despacho dos ticks e os nossos ouvintes saíram da conta do Architectury (de até 1,0% do servidor e 1,1% do render
+para 0,00-0,05%); o que sobra com o nome dele é o `onMove` do vanilla e eventos raros, sem código nosso por tick.
+A diferença de "Terrassic na pilha" entre rodadas é ruído da cena e da carga (o mesmo código varia 15-46% no `tamed`).
+O ganho em milissegundos é pequeno (o despacho custava ~1% de uma thread); o que muda para o jogador é o Spark não
+apontar mais o Architectury pelo nosso tick.
+
+### Validação
+
+- `./gradlew build` (Fabric e Forge, com as regressões de pesquisa) e `check_project.py` (0 erros): passaram.
+- Regressão completa (`regressao`): **256 de 261**. Falharam "Deinossuco na água" (4 quiques), "o mais fraco
+  primeiro", "rugido: o pequeno foge", "manada junta" (espalhamento 11,5) e "pachy: o líder entra primeiro".
+  Repetidas só essas fases (`water,weak,roarfear,herdmove,pachy`): as cinco passaram (0 quiques; o filhote; o pequeno
+  fugiu; espalhamento 6,1; o líder primeiro). Na repetição a fase `pachy` trocou de item instável ("todos atravessam"
+  4 de 5, "raspa a neve" não raspou em 61 s); rodada sozinha mais uma vez, os 14 itens dela passaram. Nada disso passa
+  pelo despachante: são objetivos de IA dos bichos.
+- `Playtest` (mundo real): **73 de 74**. A falha é o pulo do LOD no cliente a 40 blocos (0,049 contra até 0,024 em
+  volta), desenho, que esta mudança não toca (a mesma falha já apareceu na 1.12).
+- Duas rodadas pararam em "Preparing spawn area" (uma no Fabric, uma no Forge) com a thread do servidor em
+  `prepareLevels` e nenhum código do mod na pilha: a mesma parada anotada na 1.12. A do Forge foi com o Mac na
+  bateria entrando em repouso (`pmset`: "Entering Sleep state ... Using Batt"; o `caffeinate -s` só segura na tomada).
+  Repetidas.
+- Forge: o cliente gráfico criou o mundo com o `PerfTest` chamado pelo `ClientTickHub` (pilha
+  `Minecraft.handler$...$terrassic$postTick` → `PerfTest.tick`: o mixin do cliente aplica no Forge), mas parou na
+  "Preparing spawn area" com o Mac em repouso na bateria, e a tentativa seguinte não abriu ("Can't find a primary
+  monitor", tela desligada). No lugar, o servidor dedicado Forge (`server_perf.py --loader forge --world terrassic
+  --players 2`): subiu, os dois jogadores de protocolo entraram, o `EcoSpawner` (via `TickHub`) povoou em volta deles
+  (manadas, casal de Daspletossauro), sem exceção nem falha de mixin; a medida foi interrompida no aquecimento (a
+  máquina em repouso a cada poucos minutos). **Falta abrir o cliente gráfico Forge com dinossauros, na tomada.**
