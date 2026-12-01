@@ -213,6 +213,9 @@ public final class PteroColonies {
         for (int tries = 0; tries < 8; tries++) {
             int x = site.getX() + random.nextInt(radius * 2 + 1) - radius;
             int z = site.getZ() + random.nextInt(radius * 2 + 1) - radius;
+            if (!Chunks.readyAt(level, x, z)) {
+                continue;   // a neighbouring chunk still being generated (Chunky, Epic Terrain): never wait for it
+            }
             int top = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
             BlockPos at = new BlockPos(x, top, z);
             BlockPos below = at.below();
