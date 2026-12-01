@@ -1151,3 +1151,20 @@ apontar mais o Architectury pelo nosso tick.
   --players 2`): subiu, os dois jogadores de protocolo entraram, o `EcoSpawner` (via `TickHub`) povoou em volta deles
   (manadas, casal de Daspletossauro), sem exceção nem falha de mixin; a medida foi interrompida no aquecimento (a
   máquina em repouso a cada poucos minutos). **Falta abrir o cliente gráfico Forge com dinossauros, na tomada.**
+
+### Architectury na 1.21.1 (`port/arch-1.21.1`, 01/12/2026)
+
+Os mesmos despachantes e mixins. Na 1.21.1 os quatro alvos têm a mesma assinatura e um único `return` (conferido no
+bytecode do Minecraft e do NeoForge 21.1.265): `ServerLevel.tick(BooleanSupplier)`, `MinecraftServer.tickServer(BooleanSupplier)`,
+`Player.tick()` e `Minecraft.tick()`; o `TAIL` serve. Única adaptação: o `ClientTickHub` repassa o `DeltaTracker` do
+`RENDER_HUD` da 1.21 (o `PartsShowcase` tira dele o `partialTick`). O `GenPerfTest` e o `genperf_report.py` continuam só na 1.20.1.
+
+- `./gradlew build` (Fabric e NeoForge) e `check_project.py`: passaram.
+- Regressão nas fases dos ticks (`eco,zones,herdmove,maia,thesc,pachy,behave`, mundo novo): **o mesmo resultado** que o
+  commit anterior ao porte (`737b939d`) com a mesma seleção, 39 passaram e as mesmas 53 falhas, todas de checagens de
+  fases fora da seleção ou que dependem delas.
+- `Playtest`: **88 de 89**; a falha é um Tescelossauro preso 141 s na beira d'água (IA, não o despacho).
+- NeoForge, cliente gráfico (`PerfTest`, 40 s): 100 bichos, 102 fps, servidor 6,2 ms/tick, sem crash nem exceção do
+  mod; `ClientTickHub` na pilha do JFR (a config tem `defaultRequire: 1`: injeção que falhasse derrubaria o jogo).
+- Forge 1.20.1 (`main`), cliente gráfico (`PerfTest`, 40 s): 112 bichos, 108 fps, servidor 7,5 ms/tick, sem crash nem
+  exceção do mod; `ClientTickHub` na pilha.
