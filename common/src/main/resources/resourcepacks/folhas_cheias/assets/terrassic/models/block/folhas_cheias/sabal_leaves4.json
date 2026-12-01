@@ -1,0 +1,6 @@
+{
+  "parent": "terrassic:block/folhas_cheias/leaves_notint4",
+  "textures": {
+    "all": "terrassic:block/folhas_cheias/sabal_leaves"
+  }
+}

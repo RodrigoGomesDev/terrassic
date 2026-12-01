@@ -1,0 +1,6 @@
+{
+  "parent": "terrassic:block/folhas_cheias/leaves_notint2",
+  "textures": {
+    "all": "terrassic:block/folhas_cheias/platanus_leaves"
+  }
+}

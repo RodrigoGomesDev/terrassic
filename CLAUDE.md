@@ -74,6 +74,12 @@ Desempenho (`docs/DESEMPENHO_1_11.md`): `ai/MemoPathFinder`, `DinoParts.Index`, 
 desliga), partes com memória de pose e grade, memória de busca no Deinossuco e voadores, laço do duelo
 (`spareBeaten`), espera de chunk em `MigrateGoal.pasture`, `IslandMap` fora do `Worker-Main`. Medida: `PerfTest`
 (`TERRASSIC_PERF_SCENE=crowd|world|tamed`), `server_perf.py` (dedicado com jogadores de protocolo), `perf_report.py --calls`.
+**Folhas cheias (1.11.3, 01/12/2026, `docs/FOLHAS_CHEIAS.md`; pedido de jogador)**: Cull Leaves já funcionava (as nove folhas
+são `LeavesBlock`); para o Motschen's Better Leaves (pacote de recursos), dois pacotes embutidos gerados por
+`tools/compat/folhas_cheias.py` (modelos/máscaras MIT em `tools/compat/better_leaves/`): `folhas_cheias` (nossas folhas) e
+`folhas_cheias_cretaceo` (folhas vanilla do pacote do Cretáceo), desligados por padrão e ligados uma vez por
+`client/BushyLeavesPacks` (mixin `client/OptionsPacksMixin`) quando o Better Leaves está selecionado. Teste: `client/dev/LeafShots`
+(`TERRASSIC_LEAF_SHOTS=1`, `-PcullLeaves` no Fabric). Folha nova: rodar o `folhas_cheias.py`.
 **Mordida no jogador (1.11.1, 26/11/2026; relato do Modrinth "a animação toca e não dá dano")**:
 o `ai/ApexBiteGoal` só mordia de `BITE_MIN` (4,2 x escala) para fora e recuava de quem chegava mais perto; o jogador que
 luta de espada fica a ~2 blocos do peito e nunca era mordido (T. rex, Giganotossauro, Espinossauro, Carcarodontossauro,

@@ -1,0 +1,6 @@
+{
+  "parent": "terrassic:block/folhas_cheias/leaves3",
+  "textures": {
+    "all": "terrassic:block/folhas_cheias/cretaceo/spruce_leaves"
+  }
+}

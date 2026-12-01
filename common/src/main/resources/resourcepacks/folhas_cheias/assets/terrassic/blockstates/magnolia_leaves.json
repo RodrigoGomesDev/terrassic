@@ -1,0 +1,66 @@
+{
+  "variants": {
+    "": [
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves1"
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves1",
+        "y": 90
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves1",
+        "y": 180
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves1",
+        "y": 270
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves2"
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves2",
+        "y": 90
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves2",
+        "y": 180
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves2",
+        "y": 270
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves3"
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves3",
+        "y": 90
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves3",
+        "y": 180
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves3",
+        "y": 270
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves4"
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves4",
+        "y": 90
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves4",
+        "y": 180
+      },
+      {
+        "model": "terrassic:block/folhas_cheias/magnolia_leaves4",
+        "y": 270
+      }
+    ]
+  }
+}

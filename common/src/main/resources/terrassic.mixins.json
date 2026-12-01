@@ -37,7 +37,8 @@
     "client.PartFrameMixin",
     "client.HatsHeadMixin",
     "client.FrameCountMixin",
-    "client.AnimationControllerMixin"
+    "client.AnimationControllerMixin",
+    "client.OptionsPacksMixin"
   ],
   "injectors": {
     "defaultRequire": 1

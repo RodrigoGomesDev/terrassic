@@ -26,6 +26,8 @@ import java.util.Optional;
 final class EraPacks {
     private static final Logger LOG = LoggerFactory.getLogger("terrassic");
     private static final String[] ERA_PACKS = {"cretaceo"};
+    /** Off by default: bushy leaves for Motschen's Better Leaves, switched on by client/BushyLeavesPacks (1.11.3). */
+    private static final String[] OPTIONAL_PACKS = {"folhas_cheias", "folhas_cheias_cretaceo"};
 
     private EraPacks() {
     }
@@ -35,24 +37,33 @@ final class EraPacks {
             return;
         }
         for (String era : ERA_PACKS) {
-            Path path = findPack("resourcepacks/" + era);
-            if (path == null) {
-                LOG.warn("Terrassic: built-in pack {} not found in any mod file", era);
-                continue;
+            if (addPack(event, era)) {
+                EraPacksClient.enableOnce(Terrassic.MOD_ID + "_" + era);
             }
-            String id = Terrassic.MOD_ID + "_" + era;
-            PackLocationInfo info = new PackLocationInfo(id, Component.translatable("pack.terrassic." + era),
-                    PackSource.BUILT_IN, Optional.empty());
-            Pack pack = Pack.readMetaAndCreate(info, new PathPackResources.PathResourcesSupplier(path),
-                    PackType.CLIENT_RESOURCES, new PackSelectionConfig(false, Pack.Position.TOP, false));
-            if (pack == null) {
-                LOG.warn("Terrassic: built-in pack {} has no readable pack.mcmeta at {}", era, path);
-                continue;
-            }
-            LOG.info("Terrassic: built-in pack {} registered from {}", era, path);
-            event.addRepositorySource(consumer -> consumer.accept(pack));
-            EraPacksClient.enableOnce(id);
         }
+        for (String pack : OPTIONAL_PACKS) {
+            addPack(event, pack);
+        }
+    }
+
+    private static boolean addPack(AddPackFindersEvent event, String era) {
+        Path path = findPack("resourcepacks/" + era);
+        if (path == null) {
+            LOG.warn("Terrassic: built-in pack {} not found in any mod file", era);
+            return false;
+        }
+        String id = Terrassic.MOD_ID + "_" + era;
+        PackLocationInfo info = new PackLocationInfo(id, Component.translatable("pack.terrassic." + era),
+                PackSource.BUILT_IN, Optional.empty());
+        Pack pack = Pack.readMetaAndCreate(info, new PathPackResources.PathResourcesSupplier(path),
+                PackType.CLIENT_RESOURCES, new PackSelectionConfig(false, Pack.Position.TOP, false));
+        if (pack == null) {
+            LOG.warn("Terrassic: built-in pack {} has no readable pack.mcmeta at {}", era, path);
+            return false;
+        }
+        LOG.info("Terrassic: built-in pack {} registered from {}", era, path);
+        event.addRepositorySource(consumer -> consumer.accept(pack));
+        return true;
     }
 
     /** This mod's own file first; in a dev run the common module may be a file of its own, so look in all. */
