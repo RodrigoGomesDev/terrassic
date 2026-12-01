@@ -31,7 +31,6 @@ RES = os.path.join(ROOT, "common", "src", "main", "resources")
 KIT = os.path.join(os.path.dirname(__file__), "better_leaves")
 OURS = os.path.join(RES, "assets", "terrassic", "textures", "block")
 ERA = os.path.join(RES, "resourcepacks", "cretaceo", "assets", "minecraft", "textures", "block")
-PACK_FORMAT = 15  # 1.20.1
 SUB = "folhas_cheias"  # folder of the models and textures inside the terrassic namespace
 # vanilla leaves that have no biome tint (Better Leaves' "noTint" list)
 NO_TINT = {"azalea_leaves", "flowering_azalea_leaves"}
@@ -87,8 +86,14 @@ def leaf_files(ns, block, tex_path, tex_id, model_dir, tint):
     return files
 
 
+def pack_format():
+    """The same as the Cretaceous pack's: 15 on the main branch (1.20.1), 34 on mc/1.21.1."""
+    with open(os.path.join(RES, "resourcepacks", "cretaceo", "pack.mcmeta")) as f:
+        return json.load(f)["pack"]["pack_format"]
+
+
 def pack(name, leaves, tints):
-    files = {"pack.mcmeta": {"pack": {"pack_format": PACK_FORMAT,
+    files = {"pack.mcmeta": {"pack": {"pack_format": pack_format(),
                                       "description": {"translate": f"pack.terrassic.{name}.description"}}},
              f"assets/terrassic/{SUB}_CREDITS.txt":
                  "Leaf models and masks: Motschen's Better Leaves Lite (MIT), "

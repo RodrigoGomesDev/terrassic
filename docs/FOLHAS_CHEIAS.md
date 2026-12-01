@@ -33,9 +33,13 @@ começo de `Options.loadSelectedResourcePacks`, quando todos os pacotes já são
 - liga `folhas_cheias` **uma vez** quando um pacote do Better Leaves está selecionado (nome com "better leaves");
 - liga `folhas_cheias_cretaceo` uma vez quando, além disso, o pacote do Cretáceo está selecionado;
 - anota em `config/terrassic-packs.json` (`auto_enabled`): quem desligar continua com o pacote desligado;
-- mantém os dois acima do Better Leaves e do Cretáceo, onde precisam estar.
+- mantém os dois acima do Better Leaves e do Cretáceo, onde precisam estar;
+- no NeoForge (1.21.1), põe o `mod_resources` logo abaixo de `folhas_cheias`: lá os recursos dos mods ficam por padrão
+  acima de todo pacote e os blockstates das nossas folhas ganhavam do pacote (as 9 continuavam quadradas). O
+  `mod_resources` é obrigatório mas não fixo, então a ordem da lista vale. No Forge 1.20.1 ele já fica embaixo e não muda.
 
-Ids: Fabric `terrassic:folhas_cheias`, Forge `terrassic_folhas_cheias` (`BushyLeavesPacks.id`).
+Ids: Fabric `terrassic:folhas_cheias`, Forge e NeoForge `terrassic_folhas_cheias` (`BushyLeavesPacks.id`). O formato
+do pacote vem do pacote do Cretáceo (15 na `main`, 34 na `mc/1.21.1`).
 
 ## Teste
 
@@ -52,6 +56,10 @@ Resultado (01/12/2026, Better Leaves 9.6, Cull Leaves 4.1.1):
 | Fabric, depois | os dois ligaram sozinhos, acima | 6+4 faces, textura redonda 32x32 | do Cretáceo, redondas |
 | Forge, depois | os dois ligaram sozinhos, acima | 6+4 faces, 32x32 | do Cretáceo, redondas |
 | Fabric, sem Better Leaves | nada ligou | cubo normal, 6 faces, 16x16 | normais |
+| 1.21.1 Fabric, instalação nova | os dois ligaram, acima do Cretáceo recém-ligado | 6+4 faces, 32x32 | do Cretáceo, redondas |
+| 1.21.1 NeoForge, sem mexer no `mod_resources` | ligaram, mas `mod_resources` no topo | reserva quadrada, 26+12 | do Cretáceo, redondas |
+| 1.21.1 NeoForge, depois | `mod_resources` logo abaixo de `folhas_cheias` | 6+4 faces, 32x32 | do Cretáceo, redondas |
+| Forge 1.20.1, depois da regra do NeoForge | `mod_resources` continua embaixo | 6+4 faces, 32x32 | do Cretáceo, redondas |
 
 Fotos: `art/compat/folhas_cheias/` (antes em cima, depois embaixo). As folhas cheias ficam um pouco mais escuras que
 o modelo de reserva porque o Better Leaves sombreia as faces das folhas dele; ficam iguais às vanilla com o pacote.

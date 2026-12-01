@@ -8,6 +8,7 @@ import com.google.gson.JsonObject;
 import com.terrassic.Terrassic;
 import dev.architectury.platform.Platform;
 import net.minecraft.client.Options;
+import net.minecraft.server.packs.repository.Pack;
 import net.minecraft.server.packs.repository.PackRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,6 +34,7 @@ import java.util.Locale;
 public final class BushyLeavesPacks {
     public static final String LEAVES = "folhas_cheias";
     public static final String ERA_LEAVES = "folhas_cheias_cretaceo";
+    private static final String MOD_RESOURCES = "mod_resources";
     private static final Logger LOG = LoggerFactory.getLogger("terrassic");
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
@@ -72,6 +74,7 @@ public final class BushyLeavesPacks {
             // above Better Leaves and the Cretaceous pack, or their textures win and the leaves break
             changed |= keepAbove(selected, leaves, era);
             changed |= keepAbove(selected, eraLeaves, era);
+            changed |= keepAboveModResources(selected, repo, leaves);
             if (changed) {
                 options.save();
             }
@@ -113,6 +116,29 @@ public final class BushyLeavesPacks {
             GSON.toJson(root, w);
         }
         return changed;
+    }
+
+    /**
+     * NeoForge (1.21.1) puts "mod_resources", the mods' own assets, on top of every pack when it is not in the list:
+     * there our leaves' own blockstates beat the pack's. It is required but not fixed, so it is listed right under
+     * the pack. On Forge 1.20.1 its place is the bottom and nothing changes.
+     */
+    private static boolean keepAboveModResources(List<String> selected, PackRepository repo, String id) {
+        int at = selected.indexOf(id);
+        Pack mods = repo.getPack(MOD_RESOURCES);
+        if (at < 0 || mods == null) {
+            return false;
+        }
+        int listed = selected.indexOf(MOD_RESOURCES);
+        // listed under the pack, or not listed and placed at the bottom (Forge 1.20.1): leave it where it is
+        if (listed >= 0 ? listed < at : mods.getDefaultPosition() != Pack.Position.TOP) {
+            return false;
+        }
+        if (listed >= 0) {
+            selected.remove(listed);
+        }
+        selected.add(selected.indexOf(id), MOD_RESOURCES);
+        return true;
     }
 
     /** Moves a selected pack to the top when Better Leaves or the Cretaceous pack sits above it. */
