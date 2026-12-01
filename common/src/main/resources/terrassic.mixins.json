@@ -36,7 +36,8 @@
     "client.PartHitboxMixin",
     "client.PartFrameMixin",
     "client.HatsHeadMixin",
-    "client.AnimationControllerMixin"
+    "client.AnimationControllerMixin",
+    "client.OptionsPacksMixin"
   ],
   "injectors": {
     "defaultRequire": 1

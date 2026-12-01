@@ -1,0 +1,6 @@
+{
+  "parent": "terrassic:block/folhas_cheias/leaves1",
+  "textures": {
+    "all": "terrassic:block/folhas_cheias/cretaceo/birch_leaves"
+  }
+}

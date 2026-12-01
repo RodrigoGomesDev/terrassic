@@ -1,0 +1,6 @@
+{
+  "parent": "terrassic:block/folhas_cheias/leaves2",
+  "textures": {
+    "all": "terrassic:block/folhas_cheias/cretaceo/mangrove_leaves"
+  }
+}

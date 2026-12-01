@@ -1,0 +1,6 @@
+{
+  "parent": "terrassic:block/folhas_cheias/leaves_notint1",
+  "textures": {
+    "all": "terrassic:block/folhas_cheias/cretaceo/flowering_azalea_leaves"
+  }
+}

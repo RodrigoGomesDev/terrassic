@@ -66,6 +66,18 @@ if (project.hasProperty('jade')) {
     }
 }
 
+// Cull Leaves in a dev client only: ./gradlew :fabric:runClient -PcullLeaves (1.11.3, client/BushyLeavesPacks; Motschen's
+// Better Leaves is a resource pack, it goes in run/resourcepacks). Never in the jar.
+if (project.hasProperty('cullLeaves')) {
+    repositories {
+        maven { url = 'https://api.modrinth.com/maven' }
+    }
+    dependencies {
+        modLocalRuntime 'maven.modrinth:cull-leaves:4.1.1+1.20.1-fabric'
+        modLocalRuntime 'maven.modrinth:midnightlib:1.9.3+1.20.1-fabric'
+    }
+}
+
 // World generation measurement in a dev client only (docs/DESEMPENHO_1_11.md, "Geração de mundo (1.12)"): -Pspark runs
 // with spark (the profiler players use), -PepicTerrain with Epic Terrain (a terrain mod that rewrites the relief; a player
 // saw the load there). Never in the jar; without the properties the build does not touch Modrinth.

@@ -1,0 +1,6 @@
+{
+  "parent": "terrassic:block/folhas_cheias/leaves_notint3",
+  "textures": {
+    "all": "terrassic:block/folhas_cheias/taxodium_leaves"
+  }
+}

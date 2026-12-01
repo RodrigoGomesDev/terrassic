@@ -161,6 +161,7 @@ public final class TerrassicClient {
         com.terrassic.client.dev.GenPerfTest.init(); // off unless TERRASSIC_GENPERF=1 (world generation, "Geração de mundo (1.12)")
         com.terrassic.client.dev.DrawBench.init(); // off unless TERRASSIC_DRAWBENCH=1 (docs/DESEMPENHO_1_11.md, "Modelos")
         com.terrassic.client.dev.JadeShots.init(); // off unless TERRASSIC_JADE_SHOTS=1 (photos of the Jade tooltip)
+        com.terrassic.client.dev.LeafShots.init(); // off unless TERRASSIC_LEAF_SHOTS=1 (bushy leaves, 1.11.3)
         EntityRendererRegistry.register(ModEntities.CARCASS, CarcassRenderer::new);
         ClientHooks.init();
         ParticleProviderRegistry.register(ModParticles.ROAR_WAVE, RoarWaveParticle.Provider::new);
