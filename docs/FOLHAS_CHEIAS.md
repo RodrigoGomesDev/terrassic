@@ -68,3 +68,13 @@ o modelo de reserva porque o Better Leaves sombreia as faces das folhas dele; fi
 
 Folha nova ou textura de folha nova (`tools/spritegen/blocks.py`, `tools/texpack/build.py`): rode
 `python3 tools/compat/folhas_cheias.py` (precisa do Pillow); `--check` só confere se os pacotes estão em dia.
+
+## Regressão antes da versão
+
+- `main`: bateria completa (`TERRASSIC_BEHAVIOR_SPECIES=regressao`) em 02-03/12, 257 de 261. As quatro falhas repetidas
+  sozinhas (`nests,paths,maia`): ninhos e Maiassauro passaram inteiros; em `paths` falhou outro bicho (Edmontossauro em vez
+  do T. rex), a fase instável já anotada em `DESEMPENHO_1_11.md`.
+- `mc/1.21.1`: a bateria completa não fechou em quatro tentativas (03 a 14/12), todas perdidas com o Mac dormindo (bateria
+  no fim ou tampa fechada: "Clamshell Sleep"; medidas de perna e mandíbula vazias). A 1.11.3 saiu sem ela, por decisão do
+  Rodrigo (14/12): a mudança é a mesma nas duas branches, só mexe em pacotes de recursos do cliente e na ordem deles, e foi
+  conferida no jogo no Fabric e no NeoForge 1.21.1 (13 folhas cheias). Rodar a bateria da 1.21.1 na próxima versão.
