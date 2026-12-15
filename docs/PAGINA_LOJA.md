@@ -1,57 +1,74 @@
-<!-- Texto oficial das páginas do Modrinth e do CurseForge (inglês principal + seção em português).
-     Fonte de verdade: edite aqui e cole nas duas páginas. Fatos conferidos na main em 24/10/2026: 59 espécies,
-     32 montarias, 5 voadores, 8 marinhos. Não prometer desempenho para 100 jogadores (ver CLAUDE.md). -->
+<!-- Texto oficial das páginas do Modrinth e do CurseForge (em inglês). Fonte de verdade: edite aqui e cole nas duas
+     páginas. Fatos conferidos na main em 15/12/2026 (1.11.3): 28 espécies vivas no mundo (config/Eras.REMADE), Minecraft
+     1.20.1 (Fabric e Forge) e 1.21.1 (Fabric e NeoForge), modo história desligado por padrão. Não prometer desempenho
+     para 100 jogadores nem anunciar o que ainda é plano (CLAUDE.md, COORDENACAO.md). Versão anterior: histórico do git. -->
 
 # Summary (até 256 caracteres)
 
-Life-size dinosaurs you can tame, ride and fly. 59 original creatures, a Cretaceous world, a scientist's Field Notebook and a story through time. Fabric + Forge, 1.20.1.
+Life-size Cretaceous dinosaurs to watch, tame and ride. Each species rebuilt with its own model, behaviour, nest and voice. Primitive building, a Field Notebook and world rules. Fabric, Forge and NeoForge, 1.20.1 and 1.21.1.
 
-# Descrição
+# Description
 
-![Terrassic](BANNER_URL)
+**Build a camp. Raise a dinosaur. See what lies beyond the treeline.**
 
-**Terrassic** is a dinosaur mod for **Minecraft 1.20.1** on **Fabric and Forge**, made from scratch: every model, animation, texture, sound and line of story is original.
+Terrassic brings prehistoric wildlife and primitive survival to Minecraft. Explore the Late Cretaceous, learn how its animals live, and find companions for the journey.
 
-> 🦖 **Early alpha.** Things will change and break between versions. Back up your worlds and report bugs on Discord.
+**Now on Minecraft 1.20.1 and 1.21.1** · Fabric, Forge and NeoForge
 
-## The Leap
+[Explore the bestiary](BESTIARY_URL) · [Join our Discord](DISCORD_URL)
 
-The Terrassic Project built a machine to observe the past. Dr. Katarina Usha stepped through and never came back. You go in after her, the machine fails, and you wake up in the Late Cretaceous with nothing. Follow her notes, survive with stone, bone and flint, and rebuild the Leap Altar. The story guides you but never moves you on its own: eras stay open, and if you only want dinosaurs, you can ignore it.
+## Meet the creatures
 
-## What's in
+28 species roam the world today, from Tyrannosaurus, Triceratops and Spinosaurus to Quetzalcoatlus, Therizinosaurus and Mosasaurus. Every one is built from scratch with its **own model, colours, animations and voice**, sized from the largest known fossils, and new ones are rebuilt and added with each update.
 
-- **59 creatures at real scale.** 1 block = 1 metre, sized from the largest known fossils: Tyrannosaurus, Spinosaurus, Giganotosaurus, Triceratops, Argentinosaurus, Quetzalcoatlus, Mosasaurus and many more.
-- **Males and females**, breeding, **eggs that hatch** and babies that imprint on the nearest player.
-- **Taming and 32 mounts**: walk with a titanosaur, charge on a ceratopsian, fly a Quetzalcoatlus, swim with a Mosasaurus.
-- **A living ecosystem**: herds, flocks, hunting predators, nests, fish in rivers and seas, and Cretaceous game animals in place of the vanilla ones.
-- **The Terrassic world type**: 11 Cretaceous biomes, the Arrival Crater, Katarina's camps, fossil sites, the River House and Rift Storms.
-- **Be a scientist**: dig fossils, sketch creatures and fill the **Field Notebook**. Each species you study is easier to tame and to fight.
-- **Primitive building**: 500+ blocks from the age itself (limestone, flint, araucaria, cycads, thatch, wattle and daub, hide rugs, skull trophies), with no copies of vanilla blocks.
-- **The first boss**: the Rift Tyrant, called by a meteor ritual at the Leap Altar. It scales with the number of players.
-- **World rules** in-game, with sliders for spawns, taming, damage and more.
-- In **English, Portuguese and Spanish**.
+They behave like animals, not mobs:
 
-## Requirements
+- **Herds** keep a sentinel awake, sound the alarm and run together; **packs** hunt the weakest prey.
+- Rivals **duel**: they square up, feint, parry and lock horns before one backs down.
+- Each species has its **own nest and eggs**: Maiasaura mothers cover their eggs with leaves and the whole colony defends the hatchlings.
+- Predators bite where they look, and a hit to the head counts more than one to the tail.
 
-| Loader | Needs |
-|---|---|
-| Fabric | Fabric API, Architectury API, GeckoLib |
-| Forge | Architectury API, GeckoLib |
+## Tame, raise and ride
 
-## Coming next
+Knock a creature out with a **blowgun and darts**, bring down flyers with a **bola**, or raise one from the egg. Feed it while it recovers, give it a **saddle made for its body**, then ride across the plains, swim with a Mosasaurus or take to the sky on a Quetzalcoatlus.
 
-The rest of the Late Cretaceous (knockout taming, more species, the full first chapter), then the Early Cretaceous, the Jurassic, the Triassic and an Ice Age epilogue: **one era at a time**.
+Keep track of your animals with the **"My dinos" list** and call them with the **whistle**. Rare **alpha** Tyrannosaurus are bigger, stronger and wear their own colours.
 
-## Modpacks and videos
+## Make a home in the Cretaceous
 
-You can include Terrassic in any modpack, public or private, as long as the file comes from this page. Videos, streams and screenshots are welcome, monetized or not. Details in the [asset license](LICENSE_URL).
+Build with prehistoric woods, limestone, flint, thatch, woven fibres, hides and skull trophies: hundreds of blocks drawn from the age itself, none of them copies of vanilla blocks. Craft flint spears and bone clubs, explore forests and wetlands, and turn your first shelter into a camp worth coming back to.
+
+## Learn as you explore
+
+Read the **Pocket Guide** and the four **Bestiaries**, study creatures and record your discoveries in the **Field Notebook**. Adjust spawning, taming, damage and dozens of other **world rules** from inside the game.
+
+Available in English, Portuguese and Spanish.
+
+## Installation
+
+Download the file for your Minecraft version and loader.
+
+| Minecraft | Loader | Required mods |
+|---|---|---|
+| 1.20.1 | Fabric | Fabric API, Architectury API, GeckoLib |
+| 1.20.1 | Forge | Architectury API, GeckoLib |
+| 1.21.1 | Fabric | Fabric API, Architectury API, GeckoLib |
+| 1.21.1 | NeoForge | Architectury API, GeckoLib |
+
+**Works well with:** Jade (creature tooltips), Better Combat (weapon swings), Hats Renewed (hats sit on the skull), Motschen's Better Leaves and Cull Leaves (bushy leaves for the Terrassic trees, switched on by themselves).
+
+## In development
+
+The current focus is the Late Cretaceous: rebuilding each species, its behaviour and its ecosystem, and everyday survival. Updates come often. Back up your worlds before updating and report bugs on Discord.
+
+Dr. Katarina Usha's expedition, the Leap Altar and journeys into other eras belong to future story content. Story mode is disabled by default.
+
+## Modpacks, videos and streams
+
+Terrassic is welcome in public and private modpacks using the official downloads. Videos, streams, screenshots and articles are welcome, including monetized content.
 
 ---
 
-## 🇧🇷 Em português
+A project by Rodrigo Gomes. Code: LGPL-3.0. Assets: All Rights Reserved, with permissions for modpacks and videos.
 
-**Terrassic** é um mod de dinossauros para Minecraft 1.20.1 (Fabric e Forge), todo autoral. São **59 criaturas em tamanho real** (1 bloco = 1 metro), macho e fêmea, ovos que chocam, **32 montarias**, voo e nado. Tem ainda o mundo Terrassic com 11 biomas do Cretáceo, o Caderno de Campo da Dra. Katarina Usha, mais de 500 blocos primitivos e o primeiro chefe, o Tirano da Fenda. A história guia, mas nunca prende. O mod está em alfa: faça backup dos mundos e mande os bugs no Discord.
-
----
-
-<sub>Terrassic is a project by Rodrigo Gomes. NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Code: LGPL-3.0. Assets: All Rights Reserved, with the permissions in LICENSE-ASSETS.md.</sub>
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.
