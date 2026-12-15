@@ -34,7 +34,8 @@ vários commits de um mesmo pacote saem numa versão só.
 3. Compilar as duas branches (`./gradlew build`) e copiar os 4 jars para `~/Desktop/terrassic-builds`:
    `terrassic-fabric-1.20.1-X.Y.Z.jar`, `terrassic-forge-1.20.1-X.Y.Z.jar`, `terrassic-fabric-1.21.1-X.Y.Z.jar`,
    `terrassic-neoforge-1.21.1-X.Y.Z.jar`. Notas, quando houver, em `vX.Y.Z/` ao lado.
-4. O Codex publica as builds nas lojas e coloca o changelog.
+4. Publicar as builds nas lojas com o changelog: `python3 tools/publish/publish.py X.Y.Z` (Modrinth e CurseForge, os
+   tokens pedidos no Terminal, nunca no repositório; `--dry-run` mostra o que vai sair). Era o Codex até 12/2026.
 5. **O mesmo changelog entra no repositório como `docs/changelog/X.Y.Z.md`**, com uma seção `## Português` e uma
    `## English` (o formato dos que já estão lá), **no mesmo push** da versão ou antes dele. Os avisos do Rexpert no #builds e no
    #avisos publicam a seção `## English`: o servidor do Discord é em inglês, e os commits (em português, na língua da equipe) não vão
